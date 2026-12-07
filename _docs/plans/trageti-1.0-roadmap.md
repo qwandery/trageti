@@ -426,7 +426,7 @@ Rev2 requires: "Three independent consumers have reported production use of v0.3
 | D-02 | Tenant/ID policy (R-02): keep global IDs, opt-in `idPolicy`, opt-in cross-namespace reject | Approve | T2 entry |
 | D-03 | Multi-process model (R-03): WAL + `BEGIN IMMEDIATE`, not a write lease | Approve | T2 entry |
 | D-04 | 1.0 adoption gate (§7) | Option B, C backstop | T4 exit (before T5) |
-| D-05 | Node floor: PRG-02 now targets 22 (Node 20 reached end-of-life in April 2026) | Raise to `>=22` unless a consumer needs 20; otherwise implement 20 as written | T3 entry |
+| D-05 | Node floor: PRG-02 now targets 22 (Node 20 reached end-of-life in April 2026) | Raise to `>=22` | T3 entry |
 | D-06 | Packaging (R-04): companion packages and workspace conversion, with CLAUDE.md wording update | Approve | T2 entry |
 | D-07 | CH-08 reversal of the 0.4.0 "no extension values in core writers" choice | Approve | T2 entry |
 | D-08 | Apply the proposed CLAUDE.md/AGENTS.md pointer change (addendum §9) | Approve | T0 |
