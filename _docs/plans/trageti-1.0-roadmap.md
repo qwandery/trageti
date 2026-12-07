@@ -10,7 +10,7 @@ supersedes: []
 
 # trageti 1.0 Roadmap
 
-Defines trageti phases T0–T6 of the Qwandery program roadmap (`qwandery-program:program/02-master-roadmap.md` §1.2) with requirement IDs `TRG-T<n>-NNN`. Cross-track structure, milestones PM0–PM7 and the gate model stay in that document. Quality bars are referenced as `PRG-QS-*` from `qwandery-program:program/04-quality-standards.md` and are not redefined here.
+Defines trageti phases T0–T6 of the Qwandery program roadmap (`cairn-stack:_docs/program/02-master-roadmap.md` §1.2) with requirement IDs `TRG-T<n>-NNN`. Cross-track structure, milestones PM0–PM7 and the gate model stay in that document. Quality bars are referenced as `PRG-QS-*` from `cairn-stack:_docs/program/04-quality-standards.md` and are not redefined here.
 
 Companion drafts (neither takes effect until the owner approves):
 
@@ -26,7 +26,7 @@ This plan changes no code, spec, README, CLAUDE.md or AGENTS.md. No existing pla
 | Repo state | `0.4.2-alpha.0`, Changesets pre mode tag `alpha` | `package.json:3`, `.changeset/pre.json` |
 | Published on npm | only `0.4.1-alpha.0`; `latest` and `alpha` both point to it | `npm view trageti dist-tags versions` on 2026-12-07 |
 | Authoritative spec | `_docs/specs/trageti-spec-v0.3-rev2.md` (header still says "implemented by `0.4.0-rev.0`") | `rev2:5` |
-| Consumer | Qwandery Cairn: trageti inside its SQLCipher DB, one namespace per patient (ADR-0010) | `qwandery-program:adr/0010-trageti-in-sqlcipher.md` |
+| Consumer | Qwandery Cairn: trageti inside its SQLCipher DB, one namespace per patient (ADR-0010) | `cairn-stack:_docs/adr/0010-trageti-in-sqlcipher.md` |
 | Licence | MIT, including first-party adapters (ADR-0003) | `package.json`, ADR-0003 |
 | Hard boundary | trageti MUST NOT depend on Cairn or DELVE (ADR-0003 §5) | guarded by TRG-T2-032 |
 
@@ -426,7 +426,7 @@ Rev2 requires: "Three independent consumers have reported production use of v0.3
 | D-02 | Tenant/ID policy (R-02): keep global IDs, opt-in `idPolicy`, opt-in cross-namespace reject | Approve | T2 entry |
 | D-03 | Multi-process model (R-03): WAL + `BEGIN IMMEDIATE`, not a write lease | Approve | T2 entry |
 | D-04 | 1.0 adoption gate (§7) | Option B, C backstop | T4 exit (before T5) |
-| D-05 | Node floor: PRG-02 says 20; Node 20 is past upstream end-of-life (scheduled 2026-04-30, not re-verified here), so 22 is the more defensible floor | Raise to `>=22` unless a consumer needs 20; otherwise implement 20 as written | T3 entry |
+| D-05 | Node floor: PRG-02 now targets 22 (Node 20 reached end-of-life in April 2026) | Raise to `>=22` unless a consumer needs 20; otherwise implement 20 as written | T3 entry |
 | D-06 | Packaging (R-04): companion packages and workspace conversion, with CLAUDE.md wording update | Approve | T2 entry |
 | D-07 | CH-08 reversal of the 0.4.0 "no extension values in core writers" choice | Approve | T2 entry |
 | D-08 | Apply the proposed CLAUDE.md/AGENTS.md pointer change (addendum §9) | Approve | T0 |
@@ -469,7 +469,7 @@ Cairn requirement IDs (`CRN-C3-*`, `CRN-C6-*`) will reference the rows above. Th
 | TRK-13 | No design partners | T4/T5 | Medium | High | Program Owner |
 | TRK-14 | Late Cairn-blocking RC defect | T5 | Low | High | release manager |
 
-The Program Owner assigns program register IDs (`RSK-NNN`) when these are promoted into `program/05-risk-register.md`.
+The Program Owner assigns program register IDs (`RSK-NNN`) when these are promoted into `cairn-stack:_docs/program/05-risk-register.md`.
 
 ## Change log
 
