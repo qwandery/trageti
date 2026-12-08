@@ -3,8 +3,8 @@ id: TRG-SPEC-0.4-ADDENDUM-DRAFT
 title: trageti Spec v0.3 Rev2 — v0.4.x Addendum (Draft)
 status: draft
 owner: Qwandery, Inc. (trageti maintainers)
-version: 0.1.0
-last-reviewed: 2026-12-07
+version: 0.2.0
+last-reviewed: 2026-12-08
 supersedes: []
 ---
 
@@ -176,21 +176,9 @@ Proposed additions to `_docs/specs/trageti-spec-v0.3-verification.md` after appr
 
 Fifteen error-code values are currently absent from the matrix: `CONNECTION_VERIFICATION_ERROR`, `MIGRATION_ERROR`, `NAMESPACE_HASH_COLLISION`, `NAMESPACE_NOT_INITIALIZED`, `NAMESPACE_OPERATION_LOCKED`, `RERANKER_BATCH_LENGTH_MISMATCH`, `RERANKER_ERROR`, `RERANKER_INVALID_OUTPUT`, `RETRIEVAL_VECTOR_INDEX_NOT_READY`, `SCHEMA_EXTENSION_ERROR`, `SCORER_REQUIRES_BATCH_CONTEXT`, `SUPERSESSION_DEPTH_EXCEEDED`, `TOKEN_COUNTER_ERROR`, `TOKEN_COUNTER_INVALID_OUTPUT`, `VALIDATION_ERROR`.
 
-## 11. Proposed change to agent documents (owner approval required)
+## 11. Agent documents (resolved by owner decision OD-047)
 
-These are proposed edits only. They are applied by the maintainers after approval (roadmap TRG-T0-004, TRG-T0-007, decision D-08). CLAUDE.md and AGENTS.md are not modified by this draft.
-
-**CLAUDE.md, "Core Rules" item 4.** Current: "The active spec is `_docs/specs/trageti-spec-v0.3.md`." Proposed: "The active spec is `_docs/specs/trageti-spec-v0.3-rev2.md` plus the accepted addendum `_docs/specs/trageti-spec-v0.4-addendum.md`; on conflict the addendum wins. `_docs/specs/trageti-spec-v0.3.md` is superseded." The alignment list in the same item keeps its entries; the verification-matrix path stays `_docs/specs/trageti-spec-v0.3-verification.md` until the matrix is renamed under TRG-T0-002.
-
-**CLAUDE.md, "Architecture & Contracts" → Migrations.** Current: "The current v0.3 beta ships one `v001` baseline migration." Proposed: "The package ships `v001` baseline, `v002_namespace_operation_locks` and `v003_namespace_lock_heartbeat`; all are shipped and append-only/idempotent. New migrations start at `v004`."
-
-**CLAUDE.md, "Architecture & Contracts" → Spec & verification.** Proposed addition: "Planning for 1.0 lives in `_docs/plans/trageti-1.0-roadmap.md`; consult its 'Invariants to Preserve' section before changing public contracts."
-
-**AGENTS.md, "Project Structure".** Current: "`_docs/`: Holds specification documents like `_docs/specs/trageti-spec-v0.3.md`." Proposed: "`_docs/`: Holds specifications (`_docs/specs/trageti-spec-v0.3-rev2.md` and the v0.4 addendum), plans (`_docs/plans/`), reviews and proposals."
-
-**AGENTS.md, "Database".** Current: "The current v0.3 beta migration set is a single `v001` baseline." Proposed: "The migration set is `v001`–`v003` (baseline, namespace operation locks, lock heartbeat)."
-
-**`_docs/dev/README.md`, header.** Replace the pointer to `trageti-spec-v0.3.md` with rev2 plus the addendum.
+The pointer edits originally proposed here were replaced by the owner's decision of 2026-12-08 (D-08, OD-047). `CLAUDE.md` and `AGENTS.md` were adapted from the `cairn-stack` agent-guidance templates, and they name no spec version. They defer to `_docs/specs/README.md`, which names the active contract, the precedence rule and the verification matrix. When this addendum is accepted, move its row in that index from "Drafts" to "Active contract". No agent document needs to change. `_docs/dev/README.md` is updated under TRG-T0-007.
 
 ## 12. Approval record
 
@@ -205,3 +193,4 @@ These are proposed edits only. They are applied by the maintainers after approva
 | Version | Date | Change |
 |---|---|---|
 | 0.1.0 | 2026-12-07 | Initial draft covering package 0.4.2-alpha.0 as implemented at `f4f7537`. |
+| 0.2.0 | 2026-12-08 | §11 replaced: agent docs are now version-agnostic and defer to `_docs/specs/README.md` (OD-047). |

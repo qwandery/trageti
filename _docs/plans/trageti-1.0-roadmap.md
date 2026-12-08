@@ -3,8 +3,8 @@ id: TRG-PLAN-1.0
 title: trageti 1.0 Roadmap — Phases T0–T6, Requirements, Gates
 status: draft
 owner: Qwandery, Inc. (trageti maintainers)
-version: 0.1.0
-last-reviewed: 2026-12-07
+version: 0.2.0
+last-reviewed: 2026-12-08
 supersedes: []
 ---
 
@@ -161,10 +161,10 @@ Verification prefixes below follow PRG-CONTRIB §2: `test:`, `review:`, `evidenc
 | TRG-T0-001 | The v0.4 addendum MUST be accepted by the owner and MUST document every 0.4.x surface listed in §3.1 "0.4.x features not in rev2" exactly as implemented, with `src/` citations. | review: owner approval record; addendum checklist |
 | TRG-T0-002 | The verification matrix MUST be refreshed to the addendum's package version and MUST contain a row (implementation and test) for every `ErrorCode` value, every `TRGT_*` literal and every metric name found in `src/`; surfaces with no referencing test (`TRGT_ORPHAN_STAGING_EMBEDDING_TABLE_DROPPED`, `SUPERSESSION_DEPTH_EXCEEDED`) MUST gain a test. | review: matrix diff against `src/` |
 | TRG-T0-003 | A contract script MUST fail CI if an `ErrorCode` value, `TRGT_*` literal or `trageti.*` metric name exists in `src/` and is absent from the verification matrix. | test: `test/unit/contract-docs.test.ts` |
-| TRG-T0-004 | After owner approval, CLAUDE.md and AGENTS.md MUST point to rev2 plus the accepted addendum (addendum wins on conflict) and MUST describe migrations as v001–v003. | review: diff of the three agent docs |
+| TRG-T0-004 | `CLAUDE.md` and `AGENTS.md` MUST be adapted from the `cairn-stack` agent-guidance templates. They MUST name no specific spec version and MUST defer to `_docs/specs/README.md`, the single index of the active contract, its precedence rule and its verification matrix. When the addendum is accepted, only the index changes. (OD-047, applied 2026-12-08.) | review: diff of the agent docs and the specs index |
 | TRG-T0-005 | The addendum MUST state the spec precedence rule (addendum over rev2 over v0.3) and mark `trageti-spec-v0.3.md` as superseded in its own header. | review: addendum §1 |
 | TRG-T0-006 | The release manager MUST record `npm view trageti dist-tags versions dist` output and a disposition for BL-10 (leave `latest` until GA and add a README prerelease banner, or deprecate `0.4.1-alpha.0`). | evidence: archived command output and disposition |
-| TRG-T0-007 | `_docs/dev/README.md` MUST reference rev2 and the addendum instead of `trageti-spec-v0.3.md`. | review: diff |
+| TRG-T0-007 | `_docs/dev/README.md` MUST reference `_docs/specs/README.md` instead of `trageti-spec-v0.3.md`. | review: diff |
 
 **Exit gate.** All T0 IDs verified; PRG-QS-031 satisfied for the doc set; owner sign-off.
 
@@ -406,7 +406,7 @@ Options: (A) a single-writer lease with heartbeat in the v003 lock table, extend
 | Documentation | PRG-QS-030..032 | TRG-T4-006..009, TRG-T5-007 |
 | Performance and reliability | PRG-QS-040..042 | TRG-T4-003, -004, TRG-T5-006 |
 
-## 7. 1.0 adoption gate (needs owner decision D-04)
+## 7. 1.0 adoption gate (owner decision D-04: Option B with C backstop)
 
 Rev2 requires: "Three independent consumers have reported production use of v0.3.x without filing P1 regressions for two consecutive minor versions" (`rev2` "1.0 Stabilization Criteria"). Facts against that bar on 2026-12-07: one alpha version is on npm; the only planned consumer is Cairn, which the maintainers also own (so not "independent"), and Cairn's commercial GA (PM5) follows engine GA (PM4) in the program roadmap. As written, the criterion cannot be met before GA by program ordering.
 
@@ -416,20 +416,22 @@ Rev2 requires: "Three independent consumers have reported production use of v0.3
 | B. Revise (recommended) | 1 production-pilot consumer (Cairn at a pilot practice, per PM3) plus 2 external design-partner or OSS integrations, each running at least two consecutive RCs over at least 8 weeks, with a published case study (TRG-T4-016) and no open P1 regressions | Achievable; evidence is public and checkable; keeps independence requirement for 2 of 3 | Weaker than 3 production users; depends on recruiting partners |
 | C. Time-boxed beta | GA after a fixed 12-week RC window with zero P1s and full evidence bundle; consumer evidence becomes a post-GA metric | Unblocks the program | Contradicts rev2 as written; stable API with unproven adoption |
 
-**Recommendation: B, with C as the backstop.** If fewer than two external integrations exist 12 weeks after T4 exit, the owner chooses between extending the RC window and shipping under C with the adoption status stated in the release notes. Choosing B or C requires CH-11, applied through the amendment draft (item A-19).
+**Decided 2026-12-08 (OD-043): B, with C as the backstop.** If fewer than two external integrations exist 12 weeks after T4 exit, the owner chooses between extending the RC window and shipping under C with the adoption status stated in the release notes. Choosing B or C requires CH-11, applied through the amendment draft (item A-19).
 
-## 8. Decisions needing owner approval
+## 8. Owner decisions (recorded 2026-12-08)
 
-| Ref | Decision | Recommendation | Needed by |
+The authoritative register is `cairn-stack:_docs/program/07-decision-register.md`.
+
+| Ref | Decision | Register | Outcome |
 |---|---|---|---|
-| D-01 | Score contract after rerank (CH-01, CH-02) | R-01 option A | T1 entry |
-| D-02 | Tenant/ID policy (R-02): keep global IDs, opt-in `idPolicy`, opt-in cross-namespace reject | Approve | T2 entry |
-| D-03 | Multi-process model (R-03): WAL + `BEGIN IMMEDIATE`, not a write lease | Approve | T2 entry |
-| D-04 | 1.0 adoption gate (§7) | Option B, C backstop | T4 exit (before T5) |
-| D-05 | Node floor: PRG-02 now targets 22 (Node 20 reached end-of-life in April 2026) | Raise to `>=22` | T3 entry |
-| D-06 | Packaging (R-04): companion packages and workspace conversion, with CLAUDE.md wording update | Approve | T2 entry |
-| D-07 | CH-08 reversal of the 0.4.0 "no extension values in core writers" choice | Approve | T2 entry |
-| D-08 | Apply the proposed CLAUDE.md/AGENTS.md pointer change (addendum §9) | Approve | T0 |
+| D-01 | Score contract after rerank (CH-01, CH-02) | OD-040 | Accepted: R-01 option A |
+| D-02 | Tenant/ID policy (R-02) | OD-041 | Accepted |
+| D-03 | Multi-process model (R-03): WAL + `BEGIN IMMEDIATE` | OD-042 | Accepted |
+| D-04 | 1.0 adoption gate (§7) | OD-043 | Accepted: Option B, Option C backstop. Applied through A-19. Case-study consent is counsel question CQ-015. |
+| D-05 | Node floor `>=22` | OD-044 | Accepted |
+| D-06 | Packaging (R-04): companion packages and workspace conversion | OD-045 | Accepted |
+| D-07 | CH-08 reversal (extension values in core writers) | OD-046 | Accepted |
+| D-08 | Agent-doc pointer | OD-047 | Accepted with changes. Rather than re-pointing at rev2, `CLAUDE.md` and `AGENTS.md` were adapted from the `cairn-stack` templates and stay version-agnostic. They defer to `_docs/specs/README.md` (TRG-T0-004). |
 
 ## 9. Cairn consumer compatibility
 
@@ -476,3 +478,4 @@ The Program Owner assigns program register IDs (`RSK-NNN`) when these are promot
 | Version | Date | Change |
 |---|---|---|
 | 0.1.0 | 2026-12-07 | Initial draft: invariants, baseline with evidence-checked findings, phases T0–T6 with requirements TRG-T0-001..007, TRG-T1-001..016, TRG-T2-001..034, TRG-T3-001..017, TRG-T4-001..017, TRG-T5-001..013, TRG-T6-001..005; adoption gate options; owner decisions D-01..D-08. |
+| 0.2.0 | 2026-12-08 | Recorded owner decisions D-01 to D-08 (§7, §8). TRG-T0-004 and TRG-T0-007 now target the version-agnostic specs index. |
