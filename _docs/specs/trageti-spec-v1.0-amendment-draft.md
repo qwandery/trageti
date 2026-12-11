@@ -122,7 +122,7 @@ Source plan: `_docs/plans/trageti-1.0-roadmap.md` (TRG-PLAN-1.0). Roadmap requir
 | Aspect | Content |
 |---|---|
 | Current | The reranker receives only the caller's `query.signal` (`retrieve.ts:507-513`); there is no timeout; any failure throws `RERANKER_ERROR`. |
-| Proposed | Add `rerankTimeoutMs?: number` to `RetrievalQuery` and `TragetiStoreOptions` (positive integer; query value overrides store value) and `rerankFailureMode?: 'throw' \| 'fallback'` (default `'throw'`). "The reranker MUST receive an `AbortSignal` aborted on timeout or on the caller's signal. A reranker that ignores the signal MUST still be abandoned at the deadline and its late result discarded. Timeout MUST throw `RetrievalInputError` with new code `RERANKER_TIMEOUT`. With `'fallback'`, a reranker error or timeout MUST return first-stage order, add a warning with code `TRGT_RERANKER_FALLBACK` to `meta.warnings`, log it at warn, and set `meta.rerankApplied` to `false`." `RetrievalMeta.rerankApplied: boolean` is added (false when no reranker applied). Signal composition MUST NOT depend on `AbortSignal.any` unless the Node floor (A-17) guarantees it. |
+| Proposed | Add `rerankTimeoutMs?: number` to `RetrievalQuery` and `TragetiStoreOptions` (positive integer; query value overrides store value) and `rerankFailureMode?: 'throw' \| 'fallback'` (default `'throw'`). "The reranker MUST receive an `AbortSignal` aborted on timeout or on the caller's signal. A reranker that ignores the signal MUST still be abandoned at the deadline and its late result discarded. Timeout MUST throw `RetrievalInputError` with new code `RERANKER_TIMEOUT`. With `'fallback'`, a reranker error or timeout MUST return first-stage order, add a warning with code `TRGT_RERANKER_FALLBACK` to `meta.warnings`, log it at warn, and set `meta.rerankApplied` to `false`." `RetrievalMeta.rerankApplied: boolean` is added (false when no reranker applied). Signal composition MAY use `AbortSignal.any`, which the Node `>=22` floor (A-17) guarantees. |
 | Rationale | A reranker is typically a remote or model-backed call and the one pipeline stage without a deadline. Fail-closed default avoids silent quality degradation for regulated consumers; fallback serves availability-first hosts and is visible in `meta`. |
 | Compatibility | Additive. New codes `RERANKER_TIMEOUT` and `TRGT_RERANKER_FALLBACK` are added (INV-02, INV-03). |
 | Affected | Rev2 Extension Interfaces (new "IRetrievalReranker" subsection from the addendum); README; tests: ignoring-abort stub with fake timers, both modes; error/log snapshot; roadmap TRG-T2-005, -006. |
@@ -219,9 +219,9 @@ Source plan: `_docs/plans/trageti-1.0-roadmap.md` (TRG-PLAN-1.0). Roadmap requir
 | Aspect | Content |
 |---|---|
 | Current | Rev2 "Target runtime: Node.js 18+"; `engines.node >=18.0.0`; tsup target `node18`; CI matrix 18/20/22 on Linux only. |
-| Proposed | "`engines.node` is `>=20.0.0` and the build target is `node20`; CI covers Node 20, 22 and 24 on Linux (glibc and musl), macOS arm64 and Windows x64." Decision D-05 asks whether to choose `>=22`: PRG-02 specifies 20, but Node 20's upstream end-of-life is scheduled for 2026-04-30 (not re-verified in this session), which makes 22 the more defensible floor. |
-| Rationale | Node 18 is long past end-of-life; native prebuild coverage for current `better-sqlite3` majors concentrates on supported Node lines. |
-| Compatibility | Breaking for Node 18 consumers; permitted before 1.0 and recorded in CHANGELOG and the migration guide. |
+| Proposed | "`engines.node` is `>=22.0.0` and the build target is `node22`; CI covers Node 22 and 24 on Linux (glibc and musl), macOS arm64 and Windows x64." Decided by D-05 (2026-12-08). |
+| Rationale | Node 18 is long past end-of-life and Node 20's upstream end-of-life was scheduled for 2026-04-30; native prebuild coverage for current `better-sqlite3` majors concentrates on supported Node lines. |
+| Compatibility | Breaking for Node 18 and Node 20 consumers; permitted before 1.0 and recorded in CHANGELOG and the migration guide. |
 | Affected | Rev2 header "Target runtime"; README; `package.json`; `tsup.config.ts`; CI workflows; migration guide; roadmap TRG-T3-003, -004. |
 
 ## 7. Governance and contract (T2/T4/T5)
@@ -277,7 +277,7 @@ New questions raised by the 1.0 planning and tracked, not resolved here: relevan
 | A-08 | `explain()` throws for unready vector strategy | "explain() parity" |
 | A-14 | Stale-lock recovery 24 h to 15 min | "Operation lock timing" |
 | A-15 | `key`/`rekey` pragma values rejected; optional peer | "Encrypted databases" |
-| A-17 | Node 18 dropped | "Runtime floor" |
+| A-17 | Node 18 and Node 20 dropped | "Runtime floor" |
 | A-07, A-09, A-10, A-11, A-12, A-13, A-16, A-18 | Additive | Listed under "New in 1.0" |
 
 ## 10. Application procedure after approval

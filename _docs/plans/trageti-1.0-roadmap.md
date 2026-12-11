@@ -67,7 +67,7 @@ Each row names the affected docs, tests and compatibility surfaces. Each change 
 | CH-07 Multi-process writes supported | INV-01 | "does not coordinate multi-process writes" becomes a supported single-host pattern. Mutations use `BEGIN IMMEDIATE`; busy errors become typed `STORE_BUSY`; the lock-stale default drops from 24 h to 15 min with a configurable time-based heartbeat. | rev2 "Does Not Do", Open Questions | multi-process suite | Additive plus a lock-recovery timing change. Network filesystems stay unsupported. |
 | CH-08 Extension values on assertion write | INV-01 | Reverses the 0.4.0 choice that core writers do not accept extension values (assertions only). Needed for metadata filters (TRG-T2-010/011). | rev2 SchemaExtensions; CHANGELOG 0.4.0 note | extension-column write/filter tests | Additive optional field. |
 | CH-09 Lazy `better-sqlite3` load, optional peer | INV-13 | The peer becomes `optional: true`; a missing binding throws `MissingPeerDependencyError` only when trageti must open a file path. | rev2 "Peer Dependencies" | e2e test with no `better-sqlite3` resolvable | Additive. |
-| CH-10 Node floor 20 | INV-11 | `engines.node` `>=18` becomes `>=20`; tsup target `node20`. | README, rev2 "Target runtime", CHANGELOG | CI matrix | Breaking for Node 18 consumers (allowed in 0.x to 1.0; in migration guide). |
+| CH-10 Node floor 22 | INV-11 | `engines.node` `>=18` becomes `>=22.0.0`; tsup target `node22` (D-05). | README, rev2 "Target runtime", CHANGELOG | CI matrix | Breaking for Node 18 and Node 20 consumers (allowed in 0.x to 1.0; in migration guide). |
 | CH-11 Spec 1.0 adoption gate | INV-11 | Only if the owner picks option B/C in §7. | rev2 "1.0 Stabilization Criteria" | none | Governance only. |
 
 ## 3. Baseline
@@ -227,7 +227,7 @@ Options: (A) a single-writer lease with heartbeat in the v003 lock table, extend
 | TRG-T2-002 | `RetrievedAssertion.scores` MUST be present as `{ firstStage: number; rerank?: number }`; `rerank` MUST be present iff a reranker scored that candidate. | test: shape test in `semantic-retrieval` suite |
 | TRG-T2-003 | `rerankCandidateLimit` smaller than the effective `limit` MUST throw `RetrievalInputError` with new code `RETRIEVAL_INVALID_RERANK_CANDIDATE_LIMIT`, so every returned result is reranked. | test: validation test |
 | TRG-T2-004 | With a reranker, results MUST be ordered by `(score DESC, validFrom DESC, createdAt ASC, id ASC)`, and the determinism contract tests MUST cover reranker ties. | test: tie fixture, repeated runs identical |
-| TRG-T2-005 | `RetrievalQuery` and `TragetiStoreOptions` MUST accept `rerankTimeoutMs`. The reranker MUST receive an `AbortSignal` that aborts on timeout or on the caller's `signal`, and the call MUST fail with new code `RERANKER_TIMEOUT` even when the reranker ignores the signal (result discarded). Composition MUST NOT rely on `AbortSignal.any` unless the Node floor guarantees it. | test: stub reranker that ignores abort; fake timers |
+| TRG-T2-005 | `RetrievalQuery` and `TragetiStoreOptions` MUST accept `rerankTimeoutMs`. The reranker MUST receive an `AbortSignal` that aborts on timeout or on the caller's `signal`, and the call MUST fail with new code `RERANKER_TIMEOUT` even when the reranker ignores the signal (result discarded). Composition MAY use `AbortSignal.any`, which the Node `>=22` floor (D-05) guarantees. | test: stub reranker that ignores abort; fake timers |
 | TRG-T2-006 | `rerankFailureMode: 'throw' \| 'fallback'` (default `'throw'`) MUST select behaviour on reranker error or timeout. `'fallback'` MUST return first-stage order, add a `RetrievalWarning` with code `TRGT_RERANKER_FALLBACK` and set `meta.rerankApplied` to false. | test: both modes |
 | TRG-T2-007 | The spec MUST declare IDs database-global as a 1.x contract, and `ValidationOptions.idPolicy: 'none' \| 'namespace-prefix'` (default `'none'`) MUST, when set to `'namespace-prefix'`, reject episode, assertion, link and citation IDs not starting with `<namespace>:`. | test: write-path tests for all four ID kinds |
 | TRG-T2-008 | `TragetiStoreOptions.crossNamespaceLinks: 'warn' \| 'reject'` (default `'warn'`) MUST, when `'reject'`, make `writeLink` and bundle links fail unless link, source and target namespaces are equal. | test: write tests; `TRGT_CROSS_NAMESPACE_LINK` unchanged under `'warn'` |
@@ -277,14 +277,14 @@ Options: (A) a single-writer lease with heartbeat in the v003 lock table, extend
 
 **Entry.** T2 gate passed (the SQLCipher job exists).
 
-**Deliverables.** Cross-OS CI; prebuild verification; Node 20 floor; sqlite-vec risk controls; Electron/Tauri guide; security and supply-chain CI; corrected publish workflow.
+**Deliverables.** Cross-OS CI; prebuild verification; Node 22 floor; sqlite-vec risk controls; Electron/Tauri guide; security and supply-chain CI; corrected publish workflow.
 
 | ID | Requirement | Verification |
 |---|---|---|
 | TRG-T3-001 | CI MUST run lint, typecheck, the full test suites and e2e on Linux x64 (glibc), macOS arm64 (`macos-14`) and Windows x64 (`windows-latest`). | test: CI matrix |
 | TRG-T3-002 | CI MUST run the full suites in a Linux musl environment (`node:*-alpine` container). If `sqlite-vec` has no musl build, the job MUST assert graceful `MissingPeerDependencyError` and full BM25 operation, and the limitation MUST be documented as unsupported for vectors. | test: CI musl job |
-| TRG-T3-003 | The Node matrix MUST be 20, 22 and 24 (Node 18 removed); coverage and e2e run on one designated Node version per OS. | test: CI matrix |
-| TRG-T3-004 | `engines.node` MUST be `>=20.0.0` and the tsup target `node20` (CH-10); CHANGELOG and migration guide MUST record the break. See D-05 on whether to choose 22. | test: e2e `engines` assertion; review: docs |
+| TRG-T3-003 | The Node matrix MUST be 22 and 24 (Node 18 and 20 removed); coverage and e2e run on one designated Node version per OS. | test: CI matrix |
+| TRG-T3-004 | `engines.node` MUST be `>=22.0.0` and the tsup target `node22` (CH-10, D-05); CHANGELOG and migration guide MUST record the break. | test: e2e `engines` assertion; review: docs |
 | TRG-T3-005 | A prebuild job MUST run `npm ci` in a clean directory per platform and fail if `node-gyp` or a compiler is invoked for `better-sqlite3` or `sqlite-vec`. | test: CI prebuild job (install log assertion) |
 | TRG-T3-006 | A consumer-smoke job MUST `npm pack` trageti, install the tarball into an empty project on each OS and run the built-package e2e. | test: CI job |
 | TRG-T3-007 | A portability test MUST create a populated file DB (including vec0 and FTS) on Linux, upload it, and on macOS and Windows open it and obtain identical golden-query results. | test: CI cross-job artifact test |
@@ -307,7 +307,7 @@ Options: (A) a single-writer lease with heartbeat in the v003 lock table, extend
 |---|---|---|
 | TRK-07 | sqlite-vec is pre-1.0 and may change its on-disk format or API | TRG-T3-008, -009; BM25 mode remains a first-class fallback; reindex path documented. |
 | TRK-08 | No musl or arm64 sqlite-vec artifact | TRG-T3-002 assertion; documented support matrix. Unverified in this session: the npm package layout must be checked in the spike. |
-| TRK-09 | Node 20 is past upstream end-of-life (scheduled 2026-04-30; not re-verified here) | D-05. |
+| TRK-09 | ~~Node 20 is past upstream end-of-life~~ Closed by D-05: the floor is `>=22`, so Node 20 is no longer supported. | None needed. |
 | TRK-10 | Windows file locking breaks WAL cleanup tests | Run full suite on Windows from the start; adjust test teardown, not library behaviour. |
 
 ### T4. Proof and DX
@@ -464,7 +464,7 @@ Cairn requirement IDs (`CRN-C3-*`, `CRN-C6-*`) will reference the rows above. Th
 | TRK-06 | Companion packages slow adoption | T2 | Low | Low | trageti maintainers |
 | TRK-07 | sqlite-vec pre-1.0 churn | T3 | Medium | High | trageti maintainers |
 | TRK-08 | No musl/arm64 sqlite-vec artifact | T3 | Medium | Medium | trageti maintainers |
-| TRK-09 | Node 20 end-of-life | T3 | High | Medium | Program Owner |
+| TRK-09 | Node 20 end-of-life (closed by D-05) | T3 | n/a | n/a | Program Owner |
 | TRK-10 | Windows WAL file handling | T3 | Medium | Low | trageti maintainers |
 | TRK-11 | 1M benchmark resources | T4 | Medium | Low | trageti maintainers |
 | TRK-12 | Brute-force vector latency at scale | T4 | Medium | Medium | trageti maintainers |
