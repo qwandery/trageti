@@ -3,14 +3,14 @@ id: TRG-SPEC-0.4-ADDENDUM-DRAFT
 title: trageti Spec v0.3 Rev2 — v0.4.x Addendum (Draft)
 status: draft
 owner: Qwandery, Inc. (trageti maintainers)
-version: 0.2.0
-last-reviewed: 2026-12-08
+version: 0.3.0
+last-reviewed: 2026-12-11
 supersedes: []
 ---
 
 # trageti Spec Addendum for the 0.4.x Line (Draft)
 
-**This draft does not take effect until the owner approves it.** Until then `_docs/specs/trageti-spec-v0.3-rev2.md` remains the only authoritative contract and nothing in this file is normative. It does not modify rev2, `trageti-spec-v0.3-verification.md`, README, CLAUDE.md or AGENTS.md. On approval the maintainers promote it to `_docs/specs/trageti-spec-v0.4-addendum.md` and apply §10 and §11 as separate, owner-approved changes (roadmap requirements TRG-T0-001 through TRG-T0-007).
+**This draft does not take effect until the owner approves it.** Until then `_docs/specs/trageti-spec-v0.3-rev2.md` remains the only authoritative contract and nothing in this file is normative. It does not modify rev2, `trageti-spec-v0.3-verification.md` or README. The same planning branch separately rewrote `AGENTS.md` and `CLAUDE.md` under owner decision D-08 (§11). On approval the maintainers promote it to `_docs/specs/trageti-spec-v0.4-addendum.md` and apply §10 as a separate, owner-approved change (roadmap requirements TRG-T0-001 through TRG-T0-007).
 
 ## 1. Scope and precedence
 
@@ -194,3 +194,4 @@ The pointer edits originally proposed here were replaced by the owner's decision
 |---|---|---|
 | 0.1.0 | 2026-12-07 | Initial draft covering package 0.4.2-alpha.0 as implemented at `f4f7537`. |
 | 0.2.0 | 2026-12-08 | §11 replaced: agent docs are now version-agnostic and defer to `_docs/specs/README.md` (D-08). |
+| 0.3.0 | 2026-12-11 | Scope note corrected: this branch did rewrite `AGENTS.md` and `CLAUDE.md` (D-08). Decision references use trageti IDs only. |

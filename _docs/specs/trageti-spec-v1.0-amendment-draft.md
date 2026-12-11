@@ -3,14 +3,14 @@ id: TRG-SPEC-1.0-AMEND-DRAFT
 title: trageti Spec 1.0 Amendment (Draft) — Proposed Normative Changes from T1/T2
 status: draft
 owner: Qwandery, Inc. (trageti maintainers)
-version: 0.1.0
-last-reviewed: 2026-12-07
+version: 0.2.0
+last-reviewed: 2026-12-11
 supersedes: []
 ---
 
 # trageti 1.0 Amendment Draft
 
-**This draft does not take effect until the owner approves it.** It proposes normative changes to `_docs/specs/trageti-spec-v0.3-rev2.md` as extended by `trageti-spec-v0.4-addendum-draft.md`. Per CLAUDE.md rule 4, no code, exported type, test, README, `_docs/migration-v0.2-to-v0.3.md`, CHANGELOG or verification-matrix change may diverge from the spec: each item below therefore lists the affected surfaces that must change in the same change set once the owner approves.
+**This draft does not take effect until the owner approves it.** It proposes normative changes to `_docs/specs/trageti-spec-v0.3-rev2.md` as extended by `trageti-spec-v0.4-addendum-draft.md`. Per AGENTS.md "Sources of truth", no code, exported type, test, README, `_docs/migration-v0.2-to-v0.3.md`, CHANGELOG or verification-matrix change may diverge from the spec: each item below therefore lists the affected surfaces that must change in the same change set once the owner approves.
 
 Source plan: `_docs/plans/trageti-1.0-roadmap.md` (TRG-PLAN-1.0). Roadmap requirement IDs are cited as references only. Evidence uses `src/` paths at HEAD `f4f7537`.
 
@@ -18,7 +18,7 @@ Source plan: `_docs/plans/trageti-1.0-roadmap.md` (TRG-PLAN-1.0). Roadmap requir
 
 - Items are labelled `A-NN` (local labels, not requirement IDs). Each states current text or behaviour, the proposed normative text, the rationale, the compatibility impact and the affected documents, tests and migration-guide entries.
 - "Class" values: **Fix** (corrects a defect), **Tighten** (rejects input that was accepted), **Add** (new optional surface), **Reverse** (reverses a 0.4.x decision), **Governance** (process, not code).
-- Decisions D-01..D-08 refer to roadmap §8. Items that need an owner decision say so.
+- Decisions D-01..D-08 were recorded by the owner on 2026-12-08 (roadmap §8, table below). They settle direction; each item's text still needs approval (§11). Items with an open owner decision say so.
 - On approval, accepted items are folded into a consolidated spec revision at T2 exit (TRG-T2-033) and into `trageti-spec-v1.0.md` at T5 (TRG-T5-007). The verification matrix gains one row per item (implementation and test). The migration guide for 1.0 (`_docs/migration-v0.4-to-v1.0.md`, TRG-T5-008) gains one entry per Tighten/Reverse/Fix item that changes observable behaviour.
 
 | Item | Class | Phase | Decision |
@@ -27,22 +27,35 @@ Source plan: `_docs/plans/trageti-1.0-roadmap.md` (TRG-PLAN-1.0). Roadmap requir
 | A-02 Traversal validates origin assertion | Fix | T1 | none |
 | A-03 Missing-origin traversal results | Fix (clarify) | T1 | none |
 | A-04 `closeAssertion` honours namespace locks | Fix | T1 | none |
-| A-05 Score semantics after rerank | Tighten | T1/T2 | D-01 |
-| A-06 Rerank pool and tie-breaking | Tighten | T2 | D-01 |
+| A-05 Score semantics after rerank | Tighten | T1/T2 | D-01 (accepted) |
+| A-06 Rerank pool and tie-breaking | Tighten | T2 | D-01 (accepted) |
 | A-07 Reranker timeout and failure mode | Add | T2 | none |
 | A-08 `explain()` parity | Fix | T1 | none |
-| A-09 ID scope and `idPolicy` | Add | T1/T2 | D-02 |
-| A-10 `crossNamespaceLinks` | Add | T2 | D-02 |
-| A-11 Extension-table predicate gating | Add (design pending) | T2 | maintainers + downstream host |
-| A-12 Metadata filters and extension write | Add, Reverse | T2 | D-07 |
-| A-13 Multi-process write coordination | Add | T2 | D-03 |
-| A-14 Lock heartbeat and staleness | Tighten | T2 | D-03 |
-| A-15 SQLCipher profile and peer dependencies | Add | T2/T3 | none |
-| A-16 Embedding-adapter packaging | Governance | T2 | D-06 |
-| A-17 Runtime floor | Tighten | T3 | D-05 |
+| A-09 ID scope and `idPolicy` | Add | T1/T2 | D-02 (accepted) |
+| A-10 `crossNamespaceLinks` | Add | T2 | D-02 (accepted) |
+| A-11 Extension-table predicate gating | Add (design pending) | T2 | open owner decision |
+| A-12 Metadata filters and extension write | Add, Reverse | T2 | D-07 (accepted) |
+| A-13 Multi-process write coordination | Add | T2 | D-03 (accepted) |
+| A-14 Lock heartbeat and staleness | Tighten | T2 | D-03 (accepted) |
+| A-15 SQLCipher profile and peer dependencies | Add | T2/T3 | open owner decision on string paths (see item) |
+| A-16 Embedding-adapter packaging | Governance | T2 | D-06 (accepted) |
+| A-17 Runtime floor | Tighten | T3 | D-05 (accepted) |
 | A-18 Contract freeze and log-field classification | Governance, Add | T2 | none |
-| A-19 1.0 stabilization criteria | Governance | T4/T5 | D-04 |
+| A-19 1.0 stabilization criteria | Governance | T4/T5 | D-04 (accepted: B, C backstop) |
 | A-20 Erasure hygiene | Tighten, Add | T2 | open (see item) |
+
+Owner decisions recorded 2026-12-08:
+
+| Decision | Outcome | Items |
+|---|---|---|
+| D-01 Score contract after rerank | Accepted: option A (`score` is the final ordering score; `scores.{firstStage,rerank}`) | A-05, A-06 |
+| D-02 Tenant/ID policy | Accepted: database-global IDs, opt-in `idPolicy`, `crossNamespaceLinks` | A-09, A-10 |
+| D-03 Multi-process model | Accepted: WAL plus `BEGIN IMMEDIATE`, typed `STORE_BUSY` | A-13, A-14 |
+| D-04 1.0 adoption gate | Accepted: option B with option C as the backstop | A-19 |
+| D-05 Node floor | Accepted: `>=22` | A-17 |
+| D-06 Packaging | Accepted: companion packages and workspace conversion | A-16 |
+| D-07 Extension values in core writers | Accepted: reverse the 0.4.0 choice for assertions | A-12 |
+| D-08 Agent-doc pointer | Accepted with changes: agent docs defer to `_docs/specs/README.md` | none (not a spec item) |
 
 ## 2. Correctness items (T1)
 
@@ -227,9 +240,9 @@ Source plan: `_docs/plans/trageti-1.0-roadmap.md` (TRG-PLAN-1.0). Roadmap requir
 |---|---|
 | Current | Rev2: whether adapters ship as subpath exports or companion packages is "an implementation decision". No first-party adapter beyond `MockEmbeddingProvider` and `RawVectorProvider` ships. |
 | Proposed | "First-party embedding adapters ship as separate MIT companion packages versioned independently of core, starting with `trageti-embed-openai-compatible`. Core imports no adapter, performs no network I/O and gains no adapter subpath. Adapter import paths remain outside the core contract. An adapter MUST refuse non-loopback hosts unless explicitly allow-listed, MUST NOT log request text, vectors or credentials, MUST validate response count, dimension and finite values, and MUST support `AbortSignal`, timeouts and per-purpose prefixes. A `trageti-sqlcipher` helper package is not created; the SQLCipher profile is a document, a test helper and a CI job (A-15)." |
-| Rationale | Recommendation R-04 (B): keeps core `sideEffects: false` and network-free, keeps adapter dependency and audit surface out of core consumers, and lets adapters track provider API drift without core releases. Cost: conversion to npm workspaces and a CLAUDE.md wording change ("single-package"). |
+| Rationale | Recommendation R-04 (B): keeps core `sideEffects: false` and network-free, keeps adapter dependency and audit surface out of core consumers, and lets adapters track provider API drift without core releases. Cost: conversion to npm workspaces and an AGENTS.md wording change ("single-package"). |
 | Compatibility | Additive. |
-| Affected | Rev2 Open Questions and Provider Adapters; README; repository layout, Changesets config, CI; CLAUDE.md "Project" wording (owner-approved change); new ADR; adapter package tests against an in-process `node:http` fake with a canary-string privacy test; roadmap TRG-T2-024..028. |
+| Affected | Rev2 Open Questions and Provider Adapters; README; repository layout, Changesets config, CI; AGENTS.md "single-package" wording (owner-approved change); new ADR; adapter package tests against an in-process `node:http` fake with a canary-string privacy test; roadmap TRG-T2-024..028. |
 
 ### A-17 Runtime floor
 
@@ -253,12 +266,12 @@ Source plan: `_docs/plans/trageti-1.0-roadmap.md` (TRG-PLAN-1.0). Roadmap requir
 | Compatibility | Additive. |
 | Affected | Rev2 Logging and Observability, Metrics, Error Model, Versioning Policy; addendum §8; verification matrix; contract snapshot test; log-sensitivity test; api-extractor report; roadmap TRG-T2-029..031. |
 
-### A-19 1.0 stabilization criteria (needs owner decision D-04)
+### A-19 1.0 stabilization criteria (decided: D-04)
 
 | Aspect | Content |
 |---|---|
 | Current | Rev2 "1.0 Stabilization Criteria": all Phase 3 surfaces shipped with integration coverage; no known correctness P1; "Three independent consumers have reported production use of v0.3.x without filing P1 regressions for two consecutive minor versions"; at least one fully worked example per regulated-domain claim (medical, legal, mental health) showing trust-boundary configuration. Evidence: one alpha on npm; the only planned consumer is maintainer-owned. |
-| Options | **A** keep as written. **B** (recommended) replace the third bullet with the text below. **C** time-boxed beta: GA after a fixed 12-week RC window with zero P1s and a complete evidence bundle; consumer evidence becomes a post-GA metric. |
+| Options | **A** keep as written. **B** (decided under D-04, with C as the backstop) replace the third bullet with the text below. **C** time-boxed beta: GA after a fixed 12-week RC window with zero P1s and a complete evidence bundle; consumer evidence becomes a post-GA metric. |
 | Proposed text for B | "At least one early-production consumer and at least two independent design-partner or open-source integrations have each run two consecutive release candidates for at least 8 weeks without a P1 regression, and each has a published case study (configuration, scale, issues, outcome). 'Independent' means the integrating organization is not employed or contracted by the maintainers for that integration." Add bullets: the API report and contract snapshot are checked in; the release evidence bundle is complete (roadmap TRG-T5-003); regulated-domain examples are executed in CI. Backstop: if fewer than two external integrations exist 12 weeks after T4 exit, the owner chooses between extending the RC window and shipping under C with adoption status stated in release notes. |
 | Rationale | A is unattainable before GA with the consumers that exist today and invites relabelling consumers. B keeps independence for two of three and makes evidence public and checkable. C unblocks GA at the cost of weaker adoption proof. |
 | Compatibility | Governance only. |
@@ -300,8 +313,8 @@ New questions raised by the 1.0 planning and tracked, not resolved here: relevan
 
 ## 10. Application procedure after approval
 
-1. The owner records approval per item (some items may be approved while others, such as A-11 and A-19, stay open).
-2. The maintainers apply approved items to the spec in a consolidated revision, and in the same change set update exported types, tests, README, `_docs/migration-v0.2-to-v0.3.md` if affected, CHANGELOG/changesets and the verification matrix (CLAUDE.md rule 4).
+1. The owner records approval per item (some items may be approved while others, such as A-11 and A-20, stay open).
+2. The maintainers apply approved items to the spec in a consolidated revision, and in the same change set update exported types, tests, README, `_docs/migration-v0.2-to-v0.3.md` if affected, CHANGELOG/changesets and the verification matrix (AGENTS.md "Sources of truth").
 3. Code lands phase by phase under the roadmap, each commit scoped as `v1.0 phase N: <summary>` style with focused tests and a green coverage gate (95/95/95/85).
 4. Security-sensitive items (A-13, A-14, A-15 key-pragma rejection, A-16 adapter network guard) receive a security review record before merge.
 
@@ -309,10 +322,11 @@ New questions raised by the 1.0 planning and tracked, not resolved here: relevan
 
 | Item | Approved by | Date | Notes |
 |---|---|---|---|
-| A-01..A-19 | not yet reviewed | not yet reviewed | Draft only. |
+| A-01..A-20 | not yet reviewed | not yet reviewed | Draft only. Owner decisions D-01..D-08 (2026-12-08) settle direction, not item text. |
 
 ## Change log
 
 | Version | Date | Change |
 |---|---|---|
 | 0.1.0 | 2026-12-07 | Initial draft: items A-01..A-19, rev2 Open Question resolutions, compatibility summary. |
+| 0.2.0 | 2026-12-11 | Recorded owner decisions D-01..D-08; A-17 records the `>=22` floor (D-05); A-19 decided (D-04). Added A-20 (erasure hygiene). A-18 covers error messages. Open owner decisions marked on A-11, A-15 and A-20. Downstream program references replaced by neutral wording. Agent-doc references point to AGENTS.md. |

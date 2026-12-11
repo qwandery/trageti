@@ -3,8 +3,8 @@ id: TRG-PLAN-1.0
 title: trageti 1.0 Roadmap — Phases T0–T6, Requirements, Gates
 status: draft
 owner: Qwandery, Inc. (trageti maintainers)
-version: 0.2.0
-last-reviewed: 2026-12-08
+version: 0.3.0
+last-reviewed: 2026-12-11
 supersedes: []
 ---
 
@@ -17,7 +17,7 @@ Companion drafts (neither takes effect until the owner approves):
 - [`../specs/trageti-spec-v0.4-addendum-draft.md`](../specs/trageti-spec-v0.4-addendum-draft.md): documents the 0.4.x surfaces as implemented (phase T0).
 - [`../specs/trageti-spec-v1.0-amendment-draft.md`](../specs/trageti-spec-v1.0-amendment-draft.md): proposed normative changes for 1.0 (phases T1/T2).
 
-This plan changes no code, spec, README, CLAUDE.md or AGENTS.md. No existing plan existed at `_docs/plans/` (directory created by this file), so CLAUDE.md rule 2 (never overwrite a plan blind) is not triggered.
+This plan changes no code, spec or README. The same planning branch rewrote `AGENTS.md` and `CLAUDE.md` and added `_docs/specs/README.md` under owner decision D-08 (TRG-T0-004). No plan existed at `_docs/plans/` before this file, so the AGENTS.md rule never to overwrite a plan blind is not triggered.
 
 ## 1. Context
 
@@ -34,7 +34,7 @@ Downstream dependencies: a downstream host integration needs the T2 outputs (SQL
 
 ## 2. Invariants to Preserve
 
-This section precedes all phase breakdown per CLAUDE.md rule 1. Only invariants relevant to this plan are listed. "How preserved" names the mechanism that keeps the invariant true through T0–T6.
+This section precedes all phase breakdown, as the AGENTS.md plan rules require. Only invariants relevant to this plan are listed. "How preserved" names the mechanism that keeps the invariant true through T0–T6.
 
 | Ref | Invariant | Source | How preserved | Status for 1.0 |
 |---|---|---|---|---|
@@ -88,7 +88,7 @@ Evidence gathered 2026-12-07 from the 1.0 planning branch. The test gate was not
 | Write transactions | `db.transaction(...)` (deferred BEGIN), no `.immediate()`; only the migration runner uses `BEGIN IMMEDIATE` | `grep` of `src/` |
 | Lock model | `trageti_namespace_locks` row per namespace; stale after 24 h by `COALESCE(heartbeat_at, acquired_at)`; heartbeat refreshed per reindex batch | `TragetiStore.ts:103`, `:1735`, `reindex.ts:160,234` |
 | Pragmas | `prepareDatabase({pragmas})` accepts any identifier key, so `key`/`rekey` pass validation | `prepareDatabase.ts:10-26` |
-| Spec drift | CLAUDE.md and AGENTS.md say "single v001 baseline" and point to `trageti-spec-v0.3.md`; `_docs/dev/README.md` points to the same file; rev2 is the actual contract | `CLAUDE.md` Architecture; `AGENTS.md`; `_docs/dev/README.md:3` |
+| Spec drift | `_docs/dev/README.md` still points to `trageti-spec-v0.3.md`, but rev2 is the actual contract (TRG-T0-007). `AGENTS.md` and `CLAUDE.md` no longer drift: this branch made them defer to `_docs/specs/README.md` (D-08, TRG-T0-004). | `_docs/dev/README.md:3`; `AGENTS.md` "Sources of truth" |
 | 0.4.x features not in rev2 | `IRetrievalReranker`/`rerankCandidateLimit`, `selfCitation`, `TokenCounter`/`FormatterTokenOptions`, `retrievalLimit`/`retrievalExpansion`, `AssembledContext.coverage`, union candidate generation, `RetrievalMeta.matchedCount`, v002/v003, 9 error-code values and 3 log codes absent from rev2 | `src/domain/types.ts:248,370-378,418-442`; `src/index.ts:93-94` |
 
 ### 3.2 Open-findings table
@@ -150,11 +150,11 @@ Verification prefixes below: `test:`, `review:`, `evidence:`, `legal:`.
 
 ### T0. Spec rebaseline
 
-**Objective.** Make the written contract match the implemented 0.4.x behaviour before any 1.0 decision builds on it. Spec first (CLAUDE.md rule 4).
+**Objective.** Make the written contract match the implemented 0.4.x behaviour before any 1.0 decision builds on it. Spec first (AGENTS.md "Sources of truth").
 
 **Entry.** Owner reviews this plan and the two drafts.
 
-**Deliverables.** Accepted addendum (`_docs/specs/trageti-spec-v0.4-addendum.md`, promoted from the draft); refreshed verification matrix; pointer fixes in CLAUDE.md, AGENTS.md, `_docs/dev/README.md` (proposed text in addendum §9); recorded npm/provenance state.
+**Deliverables.** Accepted addendum (`_docs/specs/trageti-spec-v0.4-addendum.md`, promoted from the draft); refreshed verification matrix; the `_docs/dev/README.md` pointer fix (TRG-T0-007; agent docs already defer to the specs index under TRG-T0-004, addendum §11); recorded npm/provenance state.
 
 | ID | Requirement | Verification |
 |---|---|---|
@@ -205,7 +205,7 @@ Verification prefixes below: `test:`, `review:`, `evidence:`, `legal:`.
 
 **Objective.** Decide and implement every 1.0 contract question that blocks downstream host integration, and freeze the public surface for beta API reports.
 
-**Entry.** T1 gate passed; owner decisions D-01..D-06 recorded (§8).
+**Entry.** T1 gate passed; owner decisions D-01..D-07 recorded (§8; D-07 covers CH-08).
 
 **Deliverables.** Score contract; tenant/ID policy; metadata filters; multi-process write model; SQLCipher compatibility profile and CI job; OpenAI-compatible embedding adapter package; reranker timeout; contract snapshots; api-extractor report; accepted amendment applied to the spec.
 
@@ -250,7 +250,7 @@ Options: (A) a single-writer lease with heartbeat in the v003 lock table, extend
 | TRG-T2-025 | The adapter MUST refuse non-loopback hosts unless listed in an explicit `allowedHosts` option, so a misconfiguration cannot send content off-device. | test: refused and allowed host cases |
 | TRG-T2-026 | The adapter MUST NOT log or embed request text, response vectors or credentials in errors, and an `apiKey` MUST be sent only when supplied. | test: canary-string test over thrown errors and logger output |
 | TRG-T2-027 | The adapter MUST validate response count, dimension and finite values and throw typed errors that the store wraps as `EmbeddingProviderError`. | test: malformed-response matrix |
-| TRG-T2-028 | An ADR MUST record the packaging decision (R-04, below), and the repository MUST be converted to npm workspaces if companion packages are chosen, with Changesets covering all packages. CLAUDE.md "single-package" wording is then updated by owner-approved change. | review: ADR; CLAUDE.md diff |
+| TRG-T2-028 | An ADR MUST record the packaging decision (R-04, below), and the repository MUST be converted to npm workspaces if companion packages are chosen, with Changesets covering all packages. AGENTS.md "single-package" wording is then updated by owner-approved change. | review: ADR; AGENTS.md diff |
 | TRG-T2-029 | A checked-in contract snapshot (`test/contract/contract-snapshot.json`) MUST list every `ErrorCode` value, `TRGT_*` literal and `trageti.*` metric name; CI MUST fail on any removal or rename and MUST require a changeset for additions. | test: `test/unit/contract-snapshot.test.ts` |
 | TRG-T2-030 | A canary test MUST run the integration suite with a capturing `Logger` and `Metrics` and assert that no logged field or metric tag contains seeded assertion text, excerpt, query text or vector values. Namespace identifiers MUST be classified in the spec as identifier-class fields, and the same rule MUST cover thrown error messages and error metadata (namespaces may be personal identifiers such as a patient or client ID). | test: `test/integration/log-sensitivity.test.ts` |
 | TRG-T2-031 | An `api-extractor` report MUST be checked in; every export MUST carry `@public`, `@beta` or `@internal`; an API diff without a changeset MUST fail CI. | test: CI api-report job |
@@ -268,7 +268,7 @@ Options: (A) a single-writer lease with heartbeat in the v003 lock table, extend
 
 > **Open owner decision:** approval gating. A-11 (TRG-T2-012) is "design pending", but a downstream host treats approval gating before ranking as required. The owner decides whether it becomes a 1.0 requirement that blocks T2 exit or stays optional with the documented alternative.
 
-**R-04 Embedding-adapter packaging (rev2 Open Question).** Options: (A) subpath exports of core (`trageti/embed/openai-compatible`); (B) companion packages in the same repo. **Recommended: B.** Core is `sideEffects: false` with no network capability; a network-capable adapter in the core tarball enlarges every consumer's audit surface and ties adapter semver to core. Provider APIs drift faster than the storage contract. Cost: repo conversion to workspaces and a CLAUDE.md wording change (TRG-T2-028). The first adapter is `trageti-embed-openai-compatible`; the `trageti-sqlcipher` helper package is **not** created, because trageti holds no key logic and the profile is a document, a test helper and a CI job. Revisit only if a concrete helper need appears.
+**R-04 Embedding-adapter packaging (rev2 Open Question).** Options: (A) subpath exports of core (`trageti/embed/openai-compatible`); (B) companion packages in the same repo. **Recommended: B.** Core is `sideEffects: false` with no network capability; a network-capable adapter in the core tarball enlarges every consumer's audit surface and ties adapter semver to core. Provider APIs drift faster than the storage contract. Cost: repo conversion to workspaces and an AGENTS.md wording change (TRG-T2-028). The first adapter is `trageti-embed-openai-compatible`; the `trageti-sqlcipher` helper package is **not** created, because trageti holds no key logic and the profile is a document, a test helper and a CI job. Revisit only if a concrete helper need appears.
 
 **Exit gate.** All T2 IDs verified; API reports recorded as beta; amendment applied; ADRs for R-03 and R-04 recorded; owner sign-off.
 
@@ -489,3 +489,4 @@ Generic needs of a host that embeds trageti in its own encrypted database. Downs
 |---|---|---|
 | 0.1.0 | 2026-12-07 | Initial draft: invariants, baseline with evidence-checked findings, phases T0–T6 with requirements TRG-T0-001..007, TRG-T1-001..016, TRG-T2-001..034, TRG-T3-001..017, TRG-T4-001..017, TRG-T5-001..013, TRG-T6-001..005; adoption gate options; owner decisions D-01..D-08. |
 | 0.2.0 | 2026-12-08 | Recorded owner decisions D-01 to D-08 (§7, §8). TRG-T0-004 and TRG-T0-007 now target the version-agnostic specs index. |
+| 0.3.0 | 2026-12-11 | Review fixes. Node floor `>=22` applied throughout (CH-10, TRG-T3-003, -004, TRG-T2-005); TRK-09 closed by D-05. Downstream program references replaced by neutral wording; §6 and §9 made generic; §8 is the trageti decision record. Added TRG-T2-035 (erasure hygiene) and TRG-T2-036 (no silent skip of extension tables); TRG-T2-009, -022 and -030 extended. Open owner decisions marked inline in T2 and T5. T2 entry names D-01..D-07. Stale statements about agent docs and spec drift corrected. |

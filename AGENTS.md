@@ -1,6 +1,6 @@
 # trageti: repository guidelines
 
-Guidance for AI agents working in this repository. `CLAUDE.md` only points here; this file is the canonical source. Nested `AGENTS.md` files supplement this one and cannot weaken it. Put detailed documentation under `_docs/`.
+Guidance for AI agents working in this repository. `CLAUDE.md` imports this file (`@AGENTS.md`); this file is the canonical source. Nested `AGENTS.md` files supplement this one and cannot weaken it. Put detailed documentation under `_docs/`.
 
 `trageti` is a TypeScript library for temporally-aware retrieval-augmented generation over SQLite. It stores episodic assertions with explicit validity windows. It retrieves them by temporal position alongside semantic (vector) and full-text (BM25) similarity. It is a single-package npm library published under the MIT licence. The entry point is `src/index.ts` and the public facade is `TragetiStore` (`src/store/TragetiStore.ts`).
 
@@ -62,7 +62,7 @@ Guidance for AI agents working in this repository. `CLAUDE.md` only points here;
 - Use TypeScript strict mode. No `any` or untyped escape without a stated reason. Handle errors explicitly; never swallow them.
 - Validate input at boundaries. Apply least privilege and secure defaults.
 - Never commit secrets, tokens, keys, credentials, or personal or client data. Tests use synthetic data. Never put sensitive data in logs.
-- Do not add dependencies casually. Justify each one, pin versions as the repo does, and check its licence for MIT compatibility.
+- Do not add dependencies casually. Justify each one, declare it with a caret range as `package.json` does (the committed `package-lock.json` records exact versions), and check its licence for MIT compatibility.
 
 ## Testing
 
