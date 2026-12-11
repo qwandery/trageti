@@ -33,7 +33,7 @@ Source plan: `_docs/plans/trageti-1.0-roadmap.md` (TRG-PLAN-1.0). Roadmap requir
 | A-08 `explain()` parity | Fix | T1 | none |
 | A-09 ID scope and `idPolicy` | Add | T1/T2 | D-02 |
 | A-10 `crossNamespaceLinks` | Add | T2 | D-02 |
-| A-11 Extension-table predicate gating | Add (design pending) | T2 | maintainers + Cairn C3 |
+| A-11 Extension-table predicate gating | Add (design pending) | T2 | maintainers + downstream host |
 | A-12 Metadata filters and extension write | Add, Reverse | T2 | D-07 |
 | A-13 Multi-process write coordination | Add | T2 | D-03 |
 | A-14 Lock heartbeat and staleness | Tighten | T2 | D-03 |
@@ -135,7 +135,7 @@ Source plan: `_docs/plans/trageti-1.0-roadmap.md` (TRG-PLAN-1.0). Roadmap requir
 |---|---|
 | Current | `id TEXT PRIMARY KEY` on episodes, assertions, links and citations (`v001_baseline.ts:39,49`); IDs are database-global although README promises isolated namespaces (review P2-3). Not stated in rev2. |
 | Proposed | "Episode, assertion, link and citation IDs are database-global and MUST be unique across all namespaces in the database. This is a 1.x contract." Add `ValidationOptions.idPolicy?: 'none' \| 'namespace-prefix'` (default `'none'`). "With `'namespace-prefix'`, writes MUST reject any episode, assertion, link or citation ID that does not start with `<namespace>:`, with `ValidationError`." README gains a "Choosing IDs" section. |
-| Rationale | Composite keys `(namespace, id)` need a table-rebuild migration, endpoint-namespace columns on links and change cross-namespace semantics; that is a 2.0 candidate. Documentation plus an opt-in enforcement removes the multi-tenant trap at 1.0 cost. Cairn's patient-scoped UUIDs are already globally unique. |
+| Rationale | Composite keys `(namespace, id)` need a table-rebuild migration, endpoint-namespace columns on links and change cross-namespace semantics; that is a 2.0 candidate. Documentation plus an opt-in enforcement removes the multi-tenant trap at 1.0 cost. Hosts that already use globally unique IDs (for example UUIDs) need no change. |
 | Compatibility | Additive; default behaviour unchanged. |
 | Affected | Rev2 Schema section and Namespace Configuration; README; `ValidationOptions`; tests for all four ID kinds; `selfCitation` default id `<assertionId>:self` complies when the assertion ID is prefixed; roadmap TRG-T1-013, TRG-T2-007. |
 
@@ -145,7 +145,7 @@ Source plan: `_docs/plans/trageti-1.0-roadmap.md` (TRG-PLAN-1.0). Roadmap requir
 |---|---|
 | Current | A link may reference assertions in other namespaces; the store only logs `TRGT_CROSS_NAMESPACE_LINK` (warn) (`TragetiStore.ts:1865-1871`). Traversal then continues into the target's namespace (`CTEGraphAdapter.ts:92`). `deleteNamespace` removes links that reference the deleted namespace's assertions (`TragetiStore.ts:1194-1203`). |
 | Proposed | Add `TragetiStoreOptions.crossNamespaceLinks?: 'warn' \| 'reject'` (default `'warn'`). "With `'reject'`, `writeLink()` and bundle links MUST fail with `ValidationError` unless the link's namespace, its source assertion's namespace and its target assertion's namespace are identical. Under `'warn'`, behaviour and `TRGT_CROSS_NAMESPACE_LINK` are unchanged." |
-| Rationale | One-namespace-per-subject deployments (Cairn, ADR-0010) need a hard guarantee that traversal cannot cross a subject boundary. Defaulting to `'warn'` preserves rev2 compatibility. |
+| Rationale | One-namespace-per-subject deployments need a hard guarantee that traversal cannot cross a subject boundary. Defaulting to `'warn'` preserves rev2 compatibility. |
 | Compatibility | Additive. Existing cross-namespace links are not removed; hosts adopting `'reject'` should audit them. |
 | Affected | Rev2 Namespace Configuration and AssertionLink sections; README multi-namespace section; tests; roadmap TRG-T2-008. |
 
@@ -153,11 +153,11 @@ Source plan: `_docs/plans/trageti-1.0-roadmap.md` (TRG-PLAN-1.0). Roadmap requir
 
 | Aspect | Content |
 |---|---|
-| Current | Schema extensions can add tables (`TableExtension.referencesNamespace`, `namespaceColumn`) but retrieval cannot filter on them. Cairn's `assertion_approvals` extension (ADR-0010) therefore cannot gate retrieval; post-filtering through `after` middleware changes which results fill `limit`. |
+| Current | Schema extensions can add tables (`TableExtension.referencesNamespace`, `namespaceColumn`) but retrieval cannot filter on them. A host-defined approvals extension table therefore cannot gate retrieval; post-filtering through `after` middleware changes which results fill `limit`. |
 | Proposed (candidate) | Add `TableExtension.assertionIdColumn?: string` and `RetrievalQuery.where.existsIn?: { table: string; equals: Record<string, FilterScalar> }`, compiled to a parameterized `EXISTS` over a declared table, applied in the temporal-filter step like A-12. Alternative if rejected: document a tested pattern in which only approved assertions are written to or indexed in the retrievable namespace, with unapproved material held in a separate staging namespace. |
-| Rationale | Approval gating before ranking is required by Cairn's Strategy 10; after-the-fact filtering distorts recall. |
+| Rationale | At least one downstream host requires approval gating before ranking (its requirement is tracked privately); after-the-fact filtering distorts recall. |
 | Compatibility | Additive if implemented. |
-| Decision and owner | The trageti maintainers and the Cairn C3 lead MUST choose the candidate or the alternative by the T2 mid-point and record the outcome in this item before it becomes normative. Until then it is not part of the proposed contract. Roadmap TRG-T2-012. |
+| Decision and owner | The trageti maintainers, consulting downstream host maintainers, MUST choose the candidate or the alternative by the T2 mid-point and record the outcome in this item before it becomes normative. Until then it is not part of the proposed contract. Roadmap TRG-T2-012. |
 | Affected | Rev2 SchemaExtensions; README; tests: approval-gating fixture; verification matrix. |
 
 ### A-12 Metadata filters and extension values on assertion write
@@ -179,7 +179,7 @@ Source plan: `_docs/plans/trageti-1.0-roadmap.md` (TRG-PLAN-1.0). Roadmap requir
 | Current | Rev2 "Does Not Do": "It does not coordinate multi-process writes without caller-provided locking." Write transactions use deferred `BEGIN` (`db.transaction(...)`); the namespace-lock check precedes the write without sharing its transaction (`TragetiStore.ts:467-477`); only migrations use `BEGIN IMMEDIATE` (`runner.ts:33`). A deferred transaction that upgrades from read to write can fail with `SQLITE_BUSY` regardless of `busy_timeout`. |
 | Proposed | Replace the bullet with: "trageti supports multiple processes on one host writing one database file under these conditions: the journal mode is WAL and the file is on a local filesystem. Every mutating public method MUST run its writes in an immediate transaction. The namespace-lock check MUST execute inside that transaction. `SQLITE_BUSY` surviving `busy_timeout` MUST surface as `TragetiError` with new code `STORE_BUSY`, preserving the driver code as cause metadata, and MUST NOT escape untyped. A write transaction MUST NOT be held across an `await` of an embedding provider, reranker or other caller code. Network filesystems and multiple hosts are not supported. Retry policy beyond `busy_timeout` is the caller's." Reads are not blocked by writers in WAL. |
 | Rationale | Recommendation R-03 (B): rely on SQLite's native writer serialization instead of a trageti-level lease. A lease reimplements what SQLite guarantees, introduces a liveness problem when a holder is killed, depends on wall-clock agreement between processes, and costs an extra write per write. No schema change is needed. |
-| Compatibility | Additive guarantee plus a new error code. Single-process hosts see no change except `BEGIN IMMEDIATE` ordering. Tier 2 (Cairn C6) builds on this on a single host. |
+| Compatibility | Additive guarantee plus a new error code. Single-process hosts see no change except `BEGIN IMMEDIATE` ordering. |
 | Affected | Rev2 "Does Not Do", Open Questions, Initialization and Maintenance sections; README production-integration guidance; `_docs/dev/README.md`; tests: statement-trace over all mutators, two-connection interleaving, forced contention, multi-process suite (4+ writers, `SIGKILL`, integrity checks); error snapshot (`STORE_BUSY`); roadmap TRG-T2-013..016. |
 
 ### A-14 Lock heartbeat and staleness
@@ -200,7 +200,7 @@ Source plan: `_docs/plans/trageti-1.0-roadmap.md` (TRG-PLAN-1.0). Roadmap requir
 |---|---|
 | Current | Rev2 lists SQLCipher integration as an open question and "does not encrypt the database". `better-sqlite3` is a required peer and is value-imported at module load by `prepareDatabase` (`prepareDatabase.ts:1`); `pragmas` accepts `key`/`rekey` (`:10-26`); sqlite-vec is loaded through `sqlite-vec`'s `load(db)`. |
 | Proposed | (1) Add a "SQLCipher compatibility profile" section: "The host opens and keys the database, then passes the handle to `TragetiStore.create({ database })` or `new TragetiStore(db, ...)`. trageti MUST NOT handle, store, log or require key material and adds no encryption flag. The profile covers any driver exposing the `better-sqlite3` API (including `better-sqlite3-multiple-ciphers`) on which the full test suite passes; tested driver and version pairs are listed in `_docs/guides/sqlcipher-profile.md`." (2) "`prepareDatabase({ pragmas })` MUST reject `key`, `rekey`, `hexkey`, `textkey` and `cipher*` keys with `ValidationError` and MUST NOT echo values." (3) "`better-sqlite3` is an optional peer. `import 'trageti'` MUST NOT require it to resolve when the host supplies a handle; trageti loads it lazily and throws `MissingPeerDependencyError` only when it must open a file path. An npm alias of a drop-in fork under the name `better-sqlite3` is a supported install." (4) Add `PrepareDatabaseOptions.sqliteVecPath?: string` (absolute path to the loadable extension, existence checked) for bundled sidecars. (5) Keep "does not encrypt the database" in "Does Not Do". |
-| Rationale | ADR-0010: trageti stays encryption-agnostic but must be provably usable inside Cairn's SQLCipher database, including vec0, FTS5, WAL, backup and rekey. A key-pragma rejection stops key material from transiting trageti. Lazy loading lets a host ship only its cipher-capable driver. |
+| Rationale | trageti stays encryption-agnostic but must be provably usable inside a host's SQLCipher database, including vec0, FTS5, WAL, backup and rekey. A key-pragma rejection stops key material from transiting trageti. Lazy loading lets a host ship only its cipher-capable driver. |
 | Compatibility | Additive, except that previously accepted `key`/`rekey` pragma values now throw (a defect fix). |
 | Affected | Rev2 "Peer Dependencies", Security Considerations, Open Questions, "Does Not Do"; README install and security sections; `package.json` peer metadata; `prepareDatabase.ts`; CI job `sqlcipher`; tests: key rejection, lazy load e2e, full suite on keyed DB, vec0/FTS5/WAL/backup/rekey, host-runner coexistence (either order, `user_version` untouched); `_docs/guides/sqlcipher-profile.md`; roadmap TRG-T2-018..023, TRG-T3-011. |
 
@@ -209,8 +209,8 @@ Source plan: `_docs/plans/trageti-1.0-roadmap.md` (TRG-PLAN-1.0). Roadmap requir
 | Aspect | Content |
 |---|---|
 | Current | Rev2: whether adapters ship as subpath exports or companion packages is "an implementation decision". No first-party adapter beyond `MockEmbeddingProvider` and `RawVectorProvider` ships. |
-| Proposed | "First-party embedding adapters ship as separate MIT companion packages versioned independently of core, starting with `trageti-embed-openai-compatible` (ADR-0003 name). Core imports no adapter, performs no network I/O and gains no adapter subpath. Adapter import paths remain outside the core contract. An adapter MUST refuse non-loopback hosts unless explicitly allow-listed, MUST NOT log request text, vectors or credentials, MUST validate response count, dimension and finite values, and MUST support `AbortSignal`, timeouts and per-purpose prefixes. A `trageti-sqlcipher` helper package is not created; the SQLCipher profile is a document, a test helper and a CI job (A-15)." |
-| Rationale | Recommendation R-04 (B): keeps core `sideEffects: false` and network-free (PRG-QS-025), keeps adapter dependency and audit surface out of core consumers, and lets adapters track provider API drift without core releases. Cost: conversion to npm workspaces and a CLAUDE.md wording change ("single-package"). |
+| Proposed | "First-party embedding adapters ship as separate MIT companion packages versioned independently of core, starting with `trageti-embed-openai-compatible`. Core imports no adapter, performs no network I/O and gains no adapter subpath. Adapter import paths remain outside the core contract. An adapter MUST refuse non-loopback hosts unless explicitly allow-listed, MUST NOT log request text, vectors or credentials, MUST validate response count, dimension and finite values, and MUST support `AbortSignal`, timeouts and per-purpose prefixes. A `trageti-sqlcipher` helper package is not created; the SQLCipher profile is a document, a test helper and a CI job (A-15)." |
+| Rationale | Recommendation R-04 (B): keeps core `sideEffects: false` and network-free, keeps adapter dependency and audit surface out of core consumers, and lets adapters track provider API drift without core releases. Cost: conversion to npm workspaces and a CLAUDE.md wording change ("single-package"). |
 | Compatibility | Additive. |
 | Affected | Rev2 Open Questions and Provider Adapters; README; repository layout, Changesets config, CI; CLAUDE.md "Project" wording (owner-approved change); new ADR; adapter package tests against an in-process `node:http` fake with a canary-string privacy test; roadmap TRG-T2-024..028. |
 
@@ -240,10 +240,10 @@ Source plan: `_docs/plans/trageti-1.0-roadmap.md` (TRG-PLAN-1.0). Roadmap requir
 
 | Aspect | Content |
 |---|---|
-| Current | Rev2 "1.0 Stabilization Criteria": all Phase 3 surfaces shipped with integration coverage; no known correctness P1; "Three independent consumers have reported production use of v0.3.x without filing P1 regressions for two consecutive minor versions"; at least one fully worked example per regulated-domain claim (medical, legal, mental health) showing trust-boundary configuration. Evidence: one alpha on npm; Cairn is the only planned consumer and is maintainer-owned, and its commercial GA follows engine GA (program roadmap PM4 before PM5). |
+| Current | Rev2 "1.0 Stabilization Criteria": all Phase 3 surfaces shipped with integration coverage; no known correctness P1; "Three independent consumers have reported production use of v0.3.x without filing P1 regressions for two consecutive minor versions"; at least one fully worked example per regulated-domain claim (medical, legal, mental health) showing trust-boundary configuration. Evidence: one alpha on npm; the only planned consumer is maintainer-owned. |
 | Options | **A** keep as written. **B** (recommended) replace the third bullet with the text below. **C** time-boxed beta: GA after a fixed 12-week RC window with zero P1s and a complete evidence bundle; consumer evidence becomes a post-GA metric. |
-| Proposed text for B | "At least one production-pilot consumer and at least two independent design-partner or open-source integrations have each run two consecutive release candidates for at least 8 weeks without a P1 regression, and each has a published case study (configuration, scale, issues, outcome). 'Independent' means the integrating organization is not employed or contracted by the maintainers for that integration." Add bullets: the API report and contract snapshot are checked in; the release evidence bundle is complete (PRG-04 §6); regulated-domain examples are executed in CI. Backstop: if fewer than two external integrations exist 12 weeks after T4 exit, the owner chooses between extending the RC window and shipping under C with adoption status stated in release notes. |
-| Rationale | A is unattainable before GA by program ordering and invites relabelling consumers. B keeps independence for two of three and makes evidence public and checkable. C unblocks the program at the cost of weaker adoption proof. |
+| Proposed text for B | "At least one early-production consumer and at least two independent design-partner or open-source integrations have each run two consecutive release candidates for at least 8 weeks without a P1 regression, and each has a published case study (configuration, scale, issues, outcome). 'Independent' means the integrating organization is not employed or contracted by the maintainers for that integration." Add bullets: the API report and contract snapshot are checked in; the release evidence bundle is complete (roadmap TRG-T5-003); regulated-domain examples are executed in CI. Backstop: if fewer than two external integrations exist 12 weeks after T4 exit, the owner chooses between extending the RC window and shipping under C with adoption status stated in release notes. |
+| Rationale | A is unattainable before GA with the consumers that exist today and invites relabelling consumers. B keeps independence for two of three and makes evidence public and checkable. C unblocks GA at the cost of weaker adoption proof. |
 | Compatibility | Governance only. |
 | Affected | Rev2 "Versioning Policy → 1.0 Stabilization Criteria"; `ADOPTERS.md` and case studies; roadmap §7, TRG-T4-015, -016, TRG-T5-012. |
 
@@ -253,7 +253,7 @@ Source plan: `_docs/plans/trageti-1.0-roadmap.md` (TRG-PLAN-1.0). Roadmap requir
 |---|---|---|
 | Embedding-adapter packaging | **Resolved** for 1.0 | Companion packages (A-16). |
 | `supersedeAssertion()` retention | **Resolved** (already in rev2) | Keep deprecated `store.advanced.closeAssertion()` through 1.x; gain lock enforcement (A-04). |
-| Constrained schema-extension builder | **Deferred to 1.x** | No consumer exposes extension configuration to untrusted users (Cairn and DELVE hosts are trusted code); the trust-boundary text stays normative. Revisit when a consumer needs it. Reviewed at the first 1.x planning review (roadmap TRG-T6-005). |
+| Constrained schema-extension builder | **Deferred to 1.x** | No consumer exposes extension configuration to untrusted users (known downstream hosts are trusted code); the trust-boundary text stays normative. Revisit when a consumer needs it. Reviewed at the first 1.x planning review (roadmap TRG-T6-005). |
 | Raw `cleanupSQL` extension hook | **Dropped for 1.0**, revisit in 1.x | Declarative `namespaceColumn` plus the erasure residue test cover known needs; a safe hook needs a SQL tokenizer or a savepoint scheme. Revisit when two consumers need non-declarative cleanup. |
 | Vectorless to vector upgrade | **Resolved** (already in rev2) | `upgradeNamespaceToVector` stays the only path. |
 | Async validators | **Deferred to 1.x** | Additive `AsyncAssertionValidator` can be introduced without a break. Hosts validate asynchronously before calling writers. Revisit when a consumer needs I/O in validation. |
@@ -285,7 +285,7 @@ New questions raised by the 1.0 planning and tracked, not resolved here: relevan
 1. The owner records approval per item (some items may be approved while others, such as A-11 and A-19, stay open).
 2. The maintainers apply approved items to the spec in a consolidated revision, and in the same change set update exported types, tests, README, `_docs/migration-v0.2-to-v0.3.md` if affected, CHANGELOG/changesets and the verification matrix (CLAUDE.md rule 4).
 3. Code lands phase by phase under the roadmap, each commit scoped as `v1.0 phase N: <summary>` style with focused tests and a green coverage gate (95/95/95/85).
-4. Security-sensitive items (A-13, A-14, A-15 key-pragma rejection, A-16 adapter network guard) receive an Opus review record before merge (PRG-QS-026).
+4. Security-sensitive items (A-13, A-14, A-15 key-pragma rejection, A-16 adapter network guard) receive a security review record before merge.
 
 ## 11. Approval record
 

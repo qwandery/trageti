@@ -10,7 +10,7 @@ supersedes: []
 
 # trageti 1.0 Roadmap
 
-Defines trageti phases T0–T6 of the Qwandery program roadmap (`cairn-stack:_docs/program/02-master-roadmap.md` §1.2) with requirement IDs `TRG-T<n>-NNN`. Cross-track structure, milestones PM0–PM7 and the gate model stay in that document. Quality bars are referenced as `PRG-QS-*` from `cairn-stack:_docs/program/04-quality-standards.md` and are not redefined here.
+Defines trageti phases T0–T6 for the 1.0 release, with requirement IDs `TRG-T<n>-NNN`, phase gates and risks. Downstream consumers' own roadmaps, milestones and requirements are tracked privately by their owners and are not restated here.
 
 Companion drafts (neither takes effect until the owner approves):
 
@@ -26,11 +26,11 @@ This plan changes no code, spec, README, CLAUDE.md or AGENTS.md. No existing pla
 | Repo state | `0.4.2-alpha.0`, Changesets pre mode tag `alpha` | `package.json:3`, `.changeset/pre.json` |
 | Published on npm | only `0.4.1-alpha.0`; `latest` and `alpha` both point to it | `npm view trageti dist-tags versions` on 2026-12-07 |
 | Authoritative spec | `_docs/specs/trageti-spec-v0.3-rev2.md` (header still says "implemented by `0.4.0-rev.0`") | `rev2:5` |
-| Consumer | Qwandery Cairn: trageti inside its SQLCipher DB, one namespace per patient (ADR-0010) | `cairn-stack:_docs/adr/0010-trageti-in-sqlcipher.md` |
-| Licence | MIT, including first-party adapters (ADR-0003) | `package.json`, ADR-0003 |
-| Hard boundary | trageti MUST NOT depend on Cairn or DELVE (ADR-0003 §5) | guarded by TRG-T2-032 |
+| Consumer | A downstream host application embeds trageti inside its own SQLCipher database, one namespace per data subject | downstream consumer requirements (tracked privately) |
+| Licence | MIT, including first-party adapters | `package.json` |
+| Hard boundary | trageti MUST NOT depend on any downstream host application | guarded by TRG-T2-032 |
 
-Program dependencies: T2 gates Cairn C3 (SQLCipher profile, embedding adapter) and C6 (multi-process writes, tenant/ID policy). T5 gates Cairn C3 completion (RC consumption).
+Downstream dependencies: a downstream host integration needs the T2 outputs (SQLCipher profile, embedding adapter, multi-process writes, tenant/ID policy) and consumes the T5 release candidates.
 
 ## 2. Invariants to Preserve
 
@@ -39,17 +39,17 @@ This section precedes all phase breakdown per CLAUDE.md rule 1. Only invariants 
 | Ref | Invariant | Source | How preserved | Status for 1.0 |
 |---|---|---|---|---|
 | INV-01 | Public API contract: every typed interface, MUST/MUST NOT invariant, error code, log code and migration in the spec is public. All `TragetiStore` methods are async. | rev2 "Contract Scope"; `src/index.ts` | Export-surface baseline captured from `0.4.2-alpha.0` (TRG-T2-031 api-extractor report). Changes are additive unless listed in §2.1. | Preserved, except §2.1 |
-| INV-02 | `ErrorCode` string values and error classes are never renamed or repurposed; new codes are added. The value is the contract (e.g. key `INDEXING_ASSERTION_NOT_FOUND` has value `ASSERTION_NOT_FOUND`). | `src/errors/index.ts`; CLAUDE.md "Error & log codes"; PRG-QS-013 | Contract snapshot test (TRG-T2-029). New codes in this plan: `RERANKER_TIMEOUT`, `STORE_BUSY`, `RETRIEVAL_INVALID_RERANK_CANDIDATE_LIMIT`; new warning/log code `TRGT_RERANKER_FALLBACK`. | Preserved |
+| INV-02 | `ErrorCode` string values and error classes are never renamed or repurposed; new codes are added. The value is the contract (e.g. key `INDEXING_ASSERTION_NOT_FOUND` has value `ASSERTION_NOT_FOUND`). | `src/errors/index.ts`; AGENTS.md "Contracts" | Contract snapshot test (TRG-T2-029). New codes in this plan: `RERANKER_TIMEOUT`, `STORE_BUSY`, `RETRIEVAL_INVALID_RERANK_CANDIDATE_LIMIT`; new warning/log code `TRGT_RERANKER_FALLBACK`. | Preserved |
 | INV-03 | `TRGT_*` log codes and `trageti.*` metric names are public. Today 17 log-code literals and 6 metric names exist in `src/`. Rev2 lacks `TRGT_NAMESPACE_LOCK_STALE_CLEARED`, `TRGT_ORPHAN_STAGING_EMBEDDING_TABLE_DROPPED` and `TRGT_MISSING_INDEXING_VECTORLESS`; the addendum records them. | `src/internal/logger.ts`; rev2 "Logging" table; rev2 "Metrics" | Same snapshot test; freeze at 1.0 (TRG-T2-029). | Preserved and frozen |
 | INV-04 | Migrations are forward-only, append-only, idempotent; live tables use the `trageti_` prefix; v001–v003 are never edited. Schema version lives in `trageti_schema_version` and not in `PRAGMA user_version`, so a host runner can coexist. | `src/db/migrations/*`; `runner.ts:7` | No schema change is planned for 1.0. Any unavoidable one lands as `v004_*` with an upgrade fixture (TRG-T2-034) and an ADR. | Preserved |
 | INV-05 | Retrieval determinism: same `(database state, query)` returns the same results in the same order; tie-break `(score DESC, validFrom DESC, createdAt ASC, id ASC)`. | rev2 §"Step 6" | Extended, not weakened: TRG-T2-004 applies the tuple to post-rerank ties. Golden-query tests also run on the SQLCipher job (TRG-T2-022). | Preserved; extended to rerank |
 | INV-06 | Temporal semantics: an assertion is valid at anchor `a` iff `validFrom <= a` and (`validUntil` null or `> a`); supersession closes the predecessor at the successor's `validFrom`; graph traversal is strict by default. | rev2 Assertion section; `CTEGraphAdapter.ts:61-90` | T1 tightens link writes and source-side traversal (TRG-T1-001, -003, -004). It changes no assertion validity rule. | Tightened for links (§2.1) |
 | INV-07 | Citations: every assertion has at least one citation; citation episode shares the assertion's namespace; `requireCitationExcerpt` hard-fails when set; `TRGT_CITATION_EXCERPT_MISSING` warns otherwise. Replacing the validator array never bypasses structural checks. | `src/store/TragetiStore.ts:515`, `:1647`; rev2 | Untouched. Regression tests are retained. Regulated examples (TRG-T4-010..012) use `requireCitationExcerpt: true`. | Preserved |
-| INV-08 | Namespace isolation and deletion: namespaces own their rows; `deleteNamespace()` cascades through extension tables that declare `namespaceColumn`; ordinary data paths take no cross-namespace shortcuts. | `TragetiStore.ts:1173-1206`; ADR-0010 | Erasure residue test (TRG-T2-009). Optional hard cross-namespace link rejection (TRG-T2-008). | Preserved; hardened |
-| INV-09 | Defaults make no network calls, emit no telemetry and do not log assertion/episode content, excerpts, embeddings or query text. | rev2 "Security Considerations"; PRG-QS-025 | Log-sensitivity canary test (TRG-T2-030). Adapter is a separate MIT package with opt-in network use (TRG-T2-024..026). Core never imports it. | Preserved |
-| INV-10 | Encryption is out of scope: trageti has no key handling and no encryption flag. | rev2 "Does Not Do"; ADR-0010 | SQLCipher is a compatibility profile only (TRG-T2-018..022). `prepareDatabase` rejects key-material pragmas (TRG-T2-020). | Preserved |
+| INV-08 | Namespace isolation and deletion: namespaces own their rows; `deleteNamespace()` cascades through extension tables that declare `namespaceColumn`; ordinary data paths take no cross-namespace shortcuts. | `TragetiStore.ts:1173-1206` | Erasure residue test (TRG-T2-009). Optional hard cross-namespace link rejection (TRG-T2-008). | Preserved; hardened |
+| INV-09 | Defaults make no network calls, emit no telemetry and do not log assertion/episode content, excerpts, embeddings or query text. | rev2 "Security Considerations" | Log-sensitivity canary test (TRG-T2-030). Adapter is a separate MIT package with opt-in network use (TRG-T2-024..026). Core never imports it. | Preserved |
+| INV-10 | Encryption is out of scope: trageti has no key handling and no encryption flag. | rev2 "Does Not Do" | SQLCipher is a compatibility profile only (TRG-T2-018..022). `prepareDatabase` rejects key-material pragmas (TRG-T2-020). | Preserved |
 | INV-11 | Backward compatibility of 0.x consumers: breaking changes in 0.y ship with a migration guide; from 1.0, only majors break; deprecated symbols (`NewAssertion`, `DefaultScorer`, `RetrievalScorer`, `store.advanced.closeAssertion`) live for at least one minor and emit `TRGT_DEPRECATED_USAGE` once per process. | rev2 "Versioning Policy"; `src/index.ts` | All deprecated symbols are kept through 1.x. Migration guide `_docs/migration-v0.4-to-v1.0.md` (TRG-T5-008). | Preserved; breaks listed in §2.1 |
-| INV-12 | Coverage gate: lines/functions/statements 95%, branches 85%. | `vitest.config.ts`; PRG-QS-002 | Every requirement below carries tests. The gate is not lowered; any waiver needs an ADR. | Preserved |
+| INV-12 | Coverage gate: lines/functions/statements 95%, branches 85%. | `vitest.config.ts` | Every requirement below carries tests. The gate is not lowered; any waiver needs an ADR. | Preserved |
 | INV-13 | Single-package, zero-runtime-dependency core with peers `better-sqlite3` (required) and `sqlite-vec` (optional). | `package.json`; rev2 "Peer Dependencies" | Companion adapter packages are separate (TRG-T2-028). `better-sqlite3` import becomes lazy (TRG-T2-019), which relaxes load-time, not runtime, requirements. | Changed (§2.1) |
 
 ### 2.1 Invariants intentionally changed for 1.0
@@ -72,7 +72,7 @@ Each row names the affected docs, tests and compatibility surfaces. Each change 
 
 ## 3. Baseline
 
-Evidence gathered 2026-12-07 from branch `claude/delve-trageti-cairn-roadmap-a9rnou`. The test gate was not re-run in this session (no `node_modules`); the last recorded gate is the verification matrix header (`0.4.0-rev.0`: 385 tests, 95.08/88.43/98.8/95.08).
+Evidence gathered 2026-12-07 from the 1.0 planning branch. The test gate was not re-run in this session (no `node_modules`); the last recorded gate is the verification matrix header (`0.4.0-rev.0`: 385 tests, 95.08/88.43/98.8/95.08).
 
 ### 3.1 Repository facts
 
@@ -117,15 +117,15 @@ Sources: `_docs/reviews/trageti-v0.4.2-alpha.0-codex-code-review.md` (review) an
 
 ## 4. Phase overview
 
-| Phase | Name | Size (per PRG-02) | Entry | Exit milestone |
-|---|---|---|---|---|
-| T0 | Spec rebaseline | S | this plan `proposed` | PM1 (with T1) |
-| T1 | Correctness | M | T0 gate | PM1 |
-| T2 | 1.0 API decisions | L | T1 gate; owner decisions D-01..D-06 | PM2 |
-| T3 | Platform | M | T2 gate (SQLCipher job exists) | PM3 |
-| T4 | Proof and DX | M | T3 gate | PM4 |
-| T5 | RC to 1.0.0 GA | S | T4 gate; adoption gate decided (§7) | PM4 |
-| T6 | 1.x line | ongoing | GA | n/a |
+| Phase | Name | Size | Entry |
+|---|---|---|---|
+| T0 | Spec rebaseline | S | this plan `proposed` |
+| T1 | Correctness | M | T0 gate |
+| T2 | 1.0 API decisions | L | T1 gate; owner decisions D-01..D-07 |
+| T3 | Platform | M | T2 gate (SQLCipher job exists) |
+| T4 | Proof and DX | M | T3 gate |
+| T5 | RC to 1.0.0 GA | S | T4 gate; adoption gate decided (§7) |
+| T6 | 1.x line | ongoing | GA |
 
 ```mermaid
 flowchart LR
@@ -135,16 +135,16 @@ flowchart LR
   T3 --> T4[T4 Proof and DX]
   T4 --> T5[T5 RC / GA]
   T5 --> T6[T6 1.x]
-  T2 -. SQLCipher profile, embed adapter .-> C3[Cairn C3 trageti memory]
-  T5 -. RC consumed .-> C3
-  T2 -. multi-process writes, ID policy .-> C6[Cairn C6 practice plane]
-  C3 -. design-partner evidence .-> AG{{1.0 adoption gate}}
+  T2 -. SQLCipher profile, embed adapter, multi-process writes .-> H[Downstream host integration]
+  T5 -. RC consumed .-> H
+  H -. consumer evidence .-> AG{{1.0 adoption gate}}
+  X[External integrations] -. design-partner evidence .-> AG
   AG --> T5
 ```
 
 Parallelism allowed: T3 CI work (OS matrix, supply chain) may start once TRG-T2-021 exists; T4 benchmark harness may start at T3 entry; docs-site scaffolding may start at T2 exit. No phase gate may be passed out of order.
 
-Verification prefixes below follow PRG-CONTRIB §2: `test:`, `review:`, `evidence:`, `legal:`.
+Verification prefixes below: `test:`, `review:`, `evidence:`, `legal:`.
 
 ## 5. Phases
 
@@ -161,12 +161,12 @@ Verification prefixes below follow PRG-CONTRIB §2: `test:`, `review:`, `evidenc
 | TRG-T0-001 | The v0.4 addendum MUST be accepted by the owner and MUST document every 0.4.x surface listed in §3.1 "0.4.x features not in rev2" exactly as implemented, with `src/` citations. | review: owner approval record; addendum checklist |
 | TRG-T0-002 | The verification matrix MUST be refreshed to the addendum's package version and MUST contain a row (implementation and test) for every `ErrorCode` value, every `TRGT_*` literal and every metric name found in `src/`; surfaces with no referencing test (`TRGT_ORPHAN_STAGING_EMBEDDING_TABLE_DROPPED`, `SUPERSESSION_DEPTH_EXCEEDED`) MUST gain a test. | review: matrix diff against `src/` |
 | TRG-T0-003 | A contract script MUST fail CI if an `ErrorCode` value, `TRGT_*` literal or `trageti.*` metric name exists in `src/` and is absent from the verification matrix. | test: `test/unit/contract-docs.test.ts` |
-| TRG-T0-004 | `CLAUDE.md` and `AGENTS.md` MUST be adapted from the `cairn-stack` agent-guidance templates. They MUST name no specific spec version and MUST defer to `_docs/specs/README.md`, the single index of the active contract, its precedence rule and its verification matrix. When the addendum is accepted, only the index changes. (OD-047, applied 2026-12-08.) | review: diff of the agent docs and the specs index |
+| TRG-T0-004 | `CLAUDE.md` and `AGENTS.md` MUST be adapted from the maintainers' agent-guidance templates. They MUST name no specific spec version and MUST defer to `_docs/specs/README.md`, the single index of the active contract, its precedence rule and its verification matrix. When the addendum is accepted, only the index changes. (D-08, applied 2026-12-08.) | review: diff of the agent docs and the specs index |
 | TRG-T0-005 | The addendum MUST state the spec precedence rule (addendum over rev2 over v0.3) and mark `trageti-spec-v0.3.md` as superseded in its own header. | review: addendum §1 |
 | TRG-T0-006 | The release manager MUST record `npm view trageti dist-tags versions dist` output and a disposition for BL-10 (leave `latest` until GA and add a README prerelease banner, or deprecate `0.4.1-alpha.0`). | evidence: archived command output and disposition |
 | TRG-T0-007 | `_docs/dev/README.md` MUST reference `_docs/specs/README.md` instead of `trageti-spec-v0.3.md`. | review: diff |
 
-**Exit gate.** All T0 IDs verified; PRG-QS-031 satisfied for the doc set; owner sign-off.
+**Exit gate.** All T0 IDs verified; the doc set is aligned with code; owner sign-off.
 
 **Risks.** TRK-01: the owner defers addendum approval, which blocks T1 spec wording. Mitigation: T1 code fixes need no spec text to start; only the final amendment application waits.
 
@@ -194,16 +194,16 @@ Verification prefixes below follow PRG-CONTRIB §2: `test:`, `review:`, `evidenc
 | TRG-T1-012 | `package-lock.json` MUST be regenerated to the package version with no dependency changes. | review: lockfile diff limited to version lines |
 | TRG-T1-013 | README MUST gain a "Choosing IDs" section stating that episode, assertion, link and citation IDs are database-global, with a prefixing recommendation and a multi-tenant warning. | review: README diff; example snippet compiled in docs tests |
 | TRG-T1-014 | Stale comments (`retrieve.ts:337,371`), README `RetrievalMeta` (`matchedCount`) the reserved-word claim for extension columns, and the `rerankCandidateLimit` doc comment (says `limit * 4`; code uses 3 at `retrieve.ts:493`) MUST be corrected. | review: diff against implementation |
-| TRG-T1-015 | Every closed finding MUST have a regression test that fails on the pre-fix code, and the coverage gate (95/95/95/85) MUST stay green. | test: CI coverage job; review: PR checklist (PRG-QS-003) |
+| TRG-T1-015 | Every closed finding MUST have a regression test that fails on the pre-fix code, and the coverage gate (95/95/95/85) MUST stay green. | test: CI coverage job; review: PR checklist |
 | TRG-T1-016 | The findings-closure record MUST list every BL-01..BL-17 item with disposition and evidence path. | evidence: `_docs/reviews/trageti-v1.0-findings-closure.md` |
 
-**Exit gate.** No open P1 or P2; BL-01..BL-06 closed with tests; coverage green; closure record archived; owner sign-off. PM1 requires this plus D/C-track items.
+**Exit gate.** No open P1 or P2; BL-01..BL-06 closed with tests; coverage green; closure record archived; owner sign-off.
 
 **Risks.** TRK-02: CH-03 rejects imports that previously worked. Mitigation: error message names both endpoint `validFrom` values; migration-guide entry; traversal-side pruning (TRG-T1-003/004) protects already-stored dirty links.
 
 ### T2. 1.0 API decisions
 
-**Objective.** Decide and implement every 1.0 contract question that blocks Cairn C3 or C6, and freeze the public surface for beta API reports (PM2).
+**Objective.** Decide and implement every 1.0 contract question that blocks downstream host integration, and freeze the public surface for beta API reports.
 
 **Entry.** T1 gate passed; owner decisions D-01..D-06 recorded (§8).
 
@@ -215,11 +215,11 @@ Options considered: (A) `score` is the final ordering score and `scores.{firstSt
 
 #### 5.T2.2 Tenant/ID policy (recommendation R-02)
 
-Options: (A) keep database-global IDs as a documented, normative design; add an opt-in `idPolicy` that enforces namespace-prefixed IDs; (B) composite keys `(namespace, id)` with endpoint-namespace columns on links. **Recommended: A for 1.x.** B needs a table-rebuild migration, changes link semantics and breaks every cross-namespace consumer; it is a 2.0 candidate. Cairn uses patient-scoped UUIDs, which are globally unique, so A costs it nothing. Cross-namespace links stay allowed by default (`warn`, as rev2) with an opt-in `crossNamespaceLinks: 'reject'` for tenant-isolated hosts such as Cairn.
+Options: (A) keep database-global IDs as a documented, normative design; add an opt-in `idPolicy` that enforces namespace-prefixed IDs; (B) composite keys `(namespace, id)` with endpoint-namespace columns on links. **Recommended: A for 1.x.** B needs a table-rebuild migration, changes link semantics and breaks every cross-namespace consumer; it is a 2.0 candidate. Hosts that already use globally unique IDs (for example UUIDs) pay nothing for A. Cross-namespace links stay allowed by default (`warn`, as rev2) with an opt-in `crossNamespaceLinks: 'reject'` for tenant-isolated hosts.
 
 #### 5.T2.3 Multi-process write coordination (recommendation R-03)
 
-Options: (A) a single-writer lease with heartbeat in the v003 lock table, extended from per-namespace operation locks to every write; (B) SQLite-native serialization: WAL plus `BEGIN IMMEDIATE` for every mutation, `busy_timeout` retry, a typed busy error, and the namespace-lock check moved inside the same transaction. **Recommended: B.** A reimplements what SQLite already guarantees, adds a liveness problem (a killed writer leaves a lease that only wall-clock expiry clears, and clock skew between processes can expire a live lease), and adds a write on every write. B is crash-safe by construction and needs no new schema. The v003 lock table remains only for the long multi-transaction operation that acquires it (`reindexNamespace`), where it already serves; its heartbeat becomes time-based (TRG-T2-017). Scope: processes on one host sharing a local filesystem (WAL needs shared memory); network filesystems and multi-host writers are documented as unsupported. Tier 2 (Cairn C6) hosts the DB inside one server process or one host.
+Options: (A) a single-writer lease with heartbeat in the v003 lock table, extended from per-namespace operation locks to every write; (B) SQLite-native serialization: WAL plus `BEGIN IMMEDIATE` for every mutation, `busy_timeout` retry, a typed busy error, and the namespace-lock check moved inside the same transaction. **Recommended: B.** A reimplements what SQLite already guarantees, adds a liveness problem (a killed writer leaves a lease that only wall-clock expiry clears, and clock skew between processes can expire a live lease), and adds a write on every write. B is crash-safe by construction and needs no new schema. The v003 lock table remains only for the long multi-transaction operation that acquires it (`reindexNamespace`), where it already serves; its heartbeat becomes time-based (TRG-T2-017). Scope: processes on one host sharing a local filesystem (WAL needs shared memory); network filesystems and multi-host writers are documented as unsupported.
 
 | ID | Requirement | Verification |
 |---|---|---|
@@ -234,7 +234,7 @@ Options: (A) a single-writer lease with heartbeat in the v003 lock table, extend
 | TRG-T2-009 | An erasure test MUST create a namespace with episodes, assertions, citations, links (including inbound links from another namespace), FTS rows, a vec0 table, an extension table with `namespaceColumn` and a lock row, call `deleteNamespace`, and assert no row, FTS shadow row or vec0 row referencing the namespace's IDs or content remains. | test: `test/integration/erasure-residue.test.ts` |
 | TRG-T2-010 | `RetrievalQuery.where` MUST accept equality, `in`, and range (`gt`,`gte`,`lt`,`lte`) predicates over declared assertion `ColumnExtension` columns only. Unknown columns MUST throw `RETRIEVAL_INVALID_FILTER`. Predicates MUST be parameterized, applied in the temporal-filter step of both vector and BM25 branches, reflected in `matchedCount` and reported by `explain()`. | test: filter tests per strategy; injection attempt test |
 | TRG-T2-011 | `NewAssertionInput.extensions` (optional) MUST be validated against declared assertion columns and written in the same transaction and namespace-lock check as the assertion (CH-08). | test: write/read round trip; undeclared column rejected |
-| TRG-T2-012 | The maintainers MUST decide, by T2 mid-point, how a host gates retrieval on an extension-table predicate such as Cairn `assertion_approvals` (candidate: a declared `existsIn` predicate bound to a `TableExtension` with an `assertionIdColumn`) and MUST either implement it or document a tested alternative (approved-only index/write pattern). After-the-fact middleware filtering MUST NOT be the only documented path because it distorts `limit`. | review: decision record in amendment §A-11; test: approval-gating fixture |
+| TRG-T2-012 | The maintainers MUST decide, by T2 mid-point, how a host gates retrieval on an extension-table predicate such as a host-defined approvals table (candidate: a declared `existsIn` predicate bound to a `TableExtension` with an `assertionIdColumn`) and MUST either implement it or document a tested alternative (approved-only index/write pattern). After-the-fact middleware filtering MUST NOT be the only documented path because it distorts `limit`. | review: decision record in amendment §A-11; test: approval-gating fixture |
 | TRG-T2-013 | Every mutating public method MUST run its writes in an immediate transaction (`BEGIN IMMEDIATE`). | test: statement-trace test over all mutators |
 | TRG-T2-014 | The namespace-lock check MUST execute inside the same immediate transaction as the write it guards (no check-then-write gap). | test: two-connection interleaving test |
 | TRG-T2-015 | `SQLITE_BUSY` surviving `busy_timeout` MUST surface as `TragetiError` with new code `STORE_BUSY` preserving the driver code as cause metadata. No untyped `SQLITE_BUSY` may escape a public method. | test: forced contention test |
@@ -243,7 +243,7 @@ Options: (A) a single-writer lease with heartbeat in the v003 lock table, extend
 | TRG-T2-018 | A SQLCipher compatibility profile document MUST define the contract (host opens and keys the handle, then passes it; trageti never touches keys), list tested driver and version pairs, and list unsupported cases (network filesystems, drivers without `loadExtension`). | review: `_docs/guides/sqlcipher-profile.md` checklist |
 | TRG-T2-019 | `import 'trageti'` MUST NOT require `better-sqlite3` to resolve when the host passes its own handle; the binding MUST load lazily and throw `MissingPeerDependencyError` only when trageti must open a path. `better-sqlite3` MUST become an optional peer. An npm-alias install of a drop-in fork MUST be documented as the primary supported route. | test: e2e in a fixture project without `better-sqlite3` |
 | TRG-T2-020 | `prepareDatabase({ pragmas })` MUST reject `key`, `rekey`, `hexkey`, `textkey` and `cipher*` pragmas with `ValidationError`, without echoing the value. | test: unit test |
-| TRG-T2-021 | CI MUST run the complete unit, integration and e2e suites on a SQLCipher-keyed database through a driver switch in `test/helpers/openTestDb.ts` (ADR-0010). | test: CI job `sqlcipher` |
+| TRG-T2-021 | CI MUST run the complete unit, integration and e2e suites on a SQLCipher-keyed database through a driver switch in `test/helpers/openTestDb.ts`. | test: CI job `sqlcipher` |
 | TRG-T2-022 | On the SQLCipher job the following MUST pass: `sqlite-vec` loads and vec0 insert/KNN works; FTS5 works; WAL mode holds; golden-query results equal the plain-driver results; `PRAGMA rekey` then reopen preserves retrieval results; a backup-API copy of the keyed database retrieves identically. | test: `test/integration/sqlcipher-profile.test.ts` |
 | TRG-T2-023 | A contract test MUST apply trageti's migrations and a stand-in host migration runner in both orders and show that both version tables are intact and `PRAGMA user_version` is untouched by trageti. | test: `test/integration/host-runner-coexistence.test.ts` |
 | TRG-T2-024 | An MIT companion package `trageti-embed-openai-compatible` MUST implement `EmbeddingProvider` against `POST {baseUrl}/v1/embeddings` (`model`, `input: string[]`, `encoding_format: "float"`), order results by `index`, support batching (`maxBatchSize`), per-purpose text prefixes (`prefixes.query`, `prefixes.assertion`), `AbortSignal`, `timeoutMs` and bounded retries (default 2, idempotent only), with zero runtime dependencies. | test: package suite with an in-process `node:http` fake |
@@ -253,27 +253,27 @@ Options: (A) a single-writer lease with heartbeat in the v003 lock table, extend
 | TRG-T2-028 | An ADR MUST record the packaging decision (R-04, below), and the repository MUST be converted to npm workspaces if companion packages are chosen, with Changesets covering all packages. CLAUDE.md "single-package" wording is then updated by owner-approved change. | review: ADR; CLAUDE.md diff |
 | TRG-T2-029 | A checked-in contract snapshot (`test/contract/contract-snapshot.json`) MUST list every `ErrorCode` value, `TRGT_*` literal and `trageti.*` metric name; CI MUST fail on any removal or rename and MUST require a changeset for additions. | test: `test/unit/contract-snapshot.test.ts` |
 | TRG-T2-030 | A canary test MUST run the integration suite with a capturing `Logger` and `Metrics` and assert that no logged field or metric tag contains seeded assertion text, excerpt, query text or vector values. Namespace identifiers MUST be classified in the spec as identifier-class fields. | test: `test/integration/log-sensitivity.test.ts` |
-| TRG-T2-031 | An `api-extractor` report MUST be checked in; every export MUST carry `@public`, `@beta` or `@internal`; an API diff without a changeset MUST fail CI (PRG-QS-010, -011). | test: CI api-report job |
-| TRG-T2-032 | A guard test MUST fail if `package.json` dependencies or any `src/` import reference `@qwandery/*`, DELVE or Cairn packages (ADR-0003 §5), and the licence job MUST show no copyleft in runtime dependencies (PRG-QS-027). | test: guard and licence-check jobs |
+| TRG-T2-031 | An `api-extractor` report MUST be checked in; every export MUST carry `@public`, `@beta` or `@internal`; an API diff without a changeset MUST fail CI. | test: CI api-report job |
+| TRG-T2-032 | A guard test MUST fail if `package.json` dependencies or any `src/` import reference `@qwandery/*` or any downstream host application package, and the licence job MUST show no copyleft in runtime dependencies. | test: guard and licence-check jobs |
 | TRG-T2-033 | The 1.0 amendment draft MUST be accepted and applied to the spec (promoted to the next spec revision) before T2 exits. | review: owner approval; spec diff |
-| TRG-T2-034 | Upgrade fixture tests MUST open databases created at schema v001, v002 and v003 and migrate them to head with data intact (PRG-QS-004). | test: `test/integration/migrations.test.ts` fixtures |
+| TRG-T2-034 | Upgrade fixture tests MUST open databases created at schema v001, v002 and v003 and migrate them to head with data intact. | test: `test/integration/migrations.test.ts` fixtures |
 
-**R-04 Embedding-adapter packaging (rev2 Open Question).** Options: (A) subpath exports of core (`trageti/embed/openai-compatible`); (B) companion packages in the same repo. **Recommended: B.** Core is `sideEffects: false` with no network capability (PRG-QS-025); a network-capable adapter in the core tarball enlarges every consumer's audit surface and ties adapter semver to core. Provider APIs drift faster than the storage contract. Cost: repo conversion to workspaces and a CLAUDE.md wording change (TRG-T2-028). ADR-0003 names `trageti-embed-openai-compatible`; the `trageti-sqlcipher` helper package is **not** created, because trageti holds no key logic and the profile is a document, a test helper and a CI job. Revisit only if a concrete helper need appears.
+**R-04 Embedding-adapter packaging (rev2 Open Question).** Options: (A) subpath exports of core (`trageti/embed/openai-compatible`); (B) companion packages in the same repo. **Recommended: B.** Core is `sideEffects: false` with no network capability; a network-capable adapter in the core tarball enlarges every consumer's audit surface and ties adapter semver to core. Provider APIs drift faster than the storage contract. Cost: repo conversion to workspaces and a CLAUDE.md wording change (TRG-T2-028). The first adapter is `trageti-embed-openai-compatible`; the `trageti-sqlcipher` helper package is **not** created, because trageti holds no key logic and the profile is a document, a test helper and a CI job. Revisit only if a concrete helper need appears.
 
-**Exit gate.** All T2 IDs verified; API reports recorded as beta (PM2); amendment applied; ADRs for R-03 and R-04 recorded; owner sign-off.
+**Exit gate.** All T2 IDs verified; API reports recorded as beta; amendment applied; ADRs for R-03 and R-04 recorded; owner sign-off.
 
 **Risks.**
 
 | Ref | Risk | Mitigation |
 |---|---|---|
-| TRK-03 | `better-sqlite3-multiple-ciphers` cannot load `sqlite-vec` or lacks FTS5 | Spike first in T2 (TRG-T2-022 is the acceptance test). Fallback: vectorless/BM25 profile for Cairn until resolved; escalate to ADR-0010 owner. |
+| TRK-03 | `better-sqlite3-multiple-ciphers` cannot load `sqlite-vec` or lacks FTS5 | Spike first in T2 (TRG-T2-022 is the acceptance test). Fallback: document a vectorless/BM25 profile for SQLCipher hosts until resolved; escalate to the owner. |
 | TRK-04 | Immediate transactions raise contention for many writers | Measure in T4 benchmarks; document single-writer-per-namespace guidance. |
 | TRK-05 | Metadata filter design grows into a query language | Equality/in/range, AND-only, declared columns only. Anything richer is T6. |
 | TRK-06 | Companion packages stall adoption | Keep the adapter small, document it in the quickstart, publish under the same release train. |
 
 ### T3. Platform
 
-**Objective.** Prove trageti installs and behaves identically on every platform Cairn and its consumers use, and lift the supply-chain bar to PRG-QS-020..027.
+**Objective.** Prove trageti installs and behaves identically on every supported platform, and lift the supply-chain bar (TRG-T3-013..017).
 
 **Entry.** T2 gate passed (the SQLCipher job exists).
 
@@ -293,11 +293,11 @@ Options: (A) a single-writer lease with heartbeat in the v003 lock table, extend
 | TRG-T3-010 | CI MUST test the lowest declared and the latest `better-sqlite3` major; the peer floor MUST be raised to the lowest tested version. | test: CI matrix |
 | TRG-T3-011 | `prepareDatabase` MUST accept `sqliteVecPath` (absolute path to the loadable extension) for bundled sidecars, validating existence before `loadExtension`. | test: unit and e2e with copied extension |
 | TRG-T3-012 | A guide `_docs/guides/electron-tauri-sidecar.md` MUST cover native-module ABI rebuild for Electron, `asarUnpack` and extension path resolution, and a Tauri sidecar (Node subprocess) bundling recipe; the recipe MUST be smoke-tested on the three OSes with a bundled minimal app. | review: guide checklist; test: CI sidecar smoke |
-| TRG-T3-013 | CodeQL, dependency review on PRs, and Renovate (grouped, weekly) MUST be enabled (PRG-QS-022). | test: CI workflow presence and runs |
-| TRG-T3-014 | `npm audit --omit=dev` MUST gate releases against high/critical advisories with a dated waiver file, and a licence inventory job MUST run (PRG-QS-023, -027). | test: CI jobs |
+| TRG-T3-013 | CodeQL, dependency review on PRs, and Renovate (grouped, weekly) MUST be enabled. | test: CI workflow presence and runs |
+| TRG-T3-014 | `npm audit --omit=dev` MUST gate releases against high/critical advisories with a dated waiver file, and a licence inventory job MUST run. | test: CI jobs |
 | TRG-T3-015 | `publint` and `@arethetypeswrong/cli` MUST pass for the dual ESM/CJS package. | test: CI job |
 | TRG-T3-016 | The publish workflow MUST declare `permissions` including `id-token: write` and produce npm provenance, verified with `npm audit signatures` on a pre-release (BL-14). | evidence: archived workflow run and `npm view ... dist.attestations` |
-| TRG-T3-017 | `SECURITY.md` MUST state acknowledgement within 3 business days (current 48 h text satisfies), fix targets critical 14 days and high 30 days, and a documented CVE process (PRG-QS-024). | review: SECURITY.md diff |
+| TRG-T3-017 | `SECURITY.md` MUST state acknowledgement within 3 business days (current 48 h text satisfies), fix targets critical 14 days and high 30 days, and a documented CVE process. | review: SECURITY.md diff |
 
 **Exit gate.** All T3 IDs verified; matrix green on all platforms for two consecutive weeks of CI; owner sign-off.
 
@@ -323,9 +323,9 @@ Options: (A) a single-writer lease with heartbeat in the v003 lock table, extend
 | TRG-T4-001 | A seeded, deterministic benchmark harness (`bench/`) MUST generate datasets of 10k, 100k and 1M assertions (default 384-dimension vectors, configurable) with episodes, citations and temporal supersession chains. | test: generator determinism test; evidence: dataset manifest |
 | TRG-T4-002 | The harness MUST record, per size and strategy (`bm25`, `vector`, `hybrid`, hybrid+reranker stub, trajectory): recall@10 against an exhaustive oracle, p50 and p95 retrieve latency, ingest throughput, reindex time (staging-swap), and on-disk DB size. | evidence: results JSON per run |
 | TRG-T4-003 | 10k MUST run on every PR, 100k nightly, 1M weekly, on a fixed runner class. | test: CI schedule |
-| TRG-T4-004 | A regression of more than 10% on a tracked metric against the checked-in baseline MUST fail the job unless waived (PRG-QS-040). | test: bench job with synthetic regression fixture |
+| TRG-T4-004 | A regression of more than 10% on a tracked metric against the checked-in baseline MUST fail the job unless waived. | test: bench job with synthetic regression fixture |
 | TRG-T4-005 | Published performance targets MUST be ratified by the maintainers from the first measured baseline and recorded with the limits of the graph adapter and of brute-force vec0 scans. | review: docs page; owner approval |
-| TRG-T4-006 | A docs site (recommended: VitePress) MUST be built in CI and contain quickstart, guides, migration guides and the generated API reference (PRG-QS-030). | evidence: docs build artifact |
+| TRG-T4-006 | A docs site (recommended: VitePress) MUST be built in CI and contain quickstart, guides, migration guides and the generated API reference. | evidence: docs build artifact |
 | TRG-T4-007 | The API reference MUST be generated by TypeDoc from the public entry point, alongside the api-extractor report from TRG-T2-031. | evidence: generated reference in docs build |
 | TRG-T4-008 | The quickstart MUST be at most 25 lines and executed in CI. | test: docs example test |
 | TRG-T4-009 | Every runnable example in docs and `demos/` MUST be type-checked and executed in CI. | test: examples job |
@@ -336,7 +336,7 @@ Options: (A) a single-writer lease with heartbeat in the v003 lock table, extend
 | TRG-T4-014 | Demos MUST cover `selfCitation()`, vectorless BM25 production flow, a reranker stub, a custom `TokenCounter`, retrieval expansion and a schema extension; `contextOptionsFromQuery` MUST either propagate reranker fields or document that it does not (BL-08). | test: demo smoke tests |
 | TRG-T4-015 | An adoption program MUST be live: public `ADOPTERS.md` (entries only with written consent), an issue template for production reports, a case-study template (configuration, scale, issues, outcome) and a feedback triage label scheme. | evidence: repository files and first triage record |
 | TRG-T4-016 | Case studies required by the owner-approved adoption gate (§7) MUST be published, each reviewed for privacy (no customer identifiers without consent, no PHI). | evidence: published pages; review: privacy checklist |
-| TRG-T4-017 | Governance per ADR-0003 MUST be in place: DCO enforcement on PRs, `CODEOWNERS`, a trademark policy for the name "trageti", and a support policy naming which versions receive security fixes. | review: files present and enforced |
+| TRG-T4-017 | Governance MUST be in place: DCO enforcement on PRs, `CODEOWNERS`, a trademark policy for the name "trageti", and a support policy naming which versions receive security fixes. | review: files present and enforced |
 
 **Exit gate.** All T4 IDs verified; benchmark baselines archived; docs site published; adoption-gate evidence per §7 collected; owner and counsel sign-off.
 
@@ -350,7 +350,7 @@ Options: (A) a single-writer lease with heartbeat in the v003 lock table, extend
 
 ### T5. RC to 1.0.0 GA
 
-**Objective.** Release candidates that Cairn consumes, then GA with a complete evidence bundle (PRG-04 §6).
+**Objective.** Release candidates that downstream hosts consume, then GA with a complete evidence bundle.
 
 **Entry.** T4 gate passed; §7 decision recorded.
 
@@ -359,22 +359,22 @@ Options: (A) a single-writer lease with heartbeat in the v003 lock table, extend
 | ID | Requirement | Verification |
 |---|---|---|
 | TRG-T5-001 | Changesets MUST exit the `alpha` pre mode and enter `rc`; RCs MUST publish under the `rc` dist-tag. | evidence: `.changeset/pre.json` history; `npm view` dist-tags |
-| TRG-T5-002 | Cairn MUST consume the latest RC and file a compatibility report (host-contract tests, erasure, backup/restore, SQLCipher) back to this repo. | evidence: Cairn report archived with the RC |
-| TRG-T5-003 | The evidence bundle MUST contain the eight PRG-04 §6 items: test and coverage reports, API report diff, SBOM and provenance, benchmark results, soak and chaos reports, review records (Opus security review; spec-conformance audit), open-findings list with dispositions, sign-offs. | evidence: `releases/trageti/<version>/` |
-| TRG-T5-004 | A CycloneDX SBOM MUST be generated and attached per release (PRG-QS-020). | evidence: SBOM artifact |
+| TRG-T5-002 | At least one downstream host MUST consume the latest RC and file a compatibility report (host-contract tests, erasure, backup/restore, SQLCipher) back to this repo. | evidence: host report archived with the RC |
+| TRG-T5-003 | The evidence bundle MUST contain eight items: test and coverage reports, API report diff, SBOM and provenance, benchmark results, soak and chaos reports, review records (independent security review; spec-conformance audit), open-findings list with dispositions, sign-offs. | evidence: `releases/trageti/<version>/` |
+| TRG-T5-004 | A CycloneDX SBOM MUST be generated and attached per release. | evidence: SBOM artifact |
 | TRG-T5-005 | RC and GA packages MUST carry verified npm provenance. | evidence: `npm audit signatures` output |
 | TRG-T5-006 | A chaos/soak run MUST execute at least 8 hours of mixed multi-process workload on the 100k dataset with periodic `SIGKILL` of writers and a disk-full injection, ending with clean `integrity_check`, `foreign_key_check`, unchanged golden-query results and zero untyped errors. | evidence: soak report; test: chaos suite |
-| TRG-T5-007 | The final spec (`trageti-spec-v1.0.md`, consolidating rev2, addendum and amendment) and a verification matrix for 1.0 MUST be accepted and aligned with code, README, CHANGELOG and migration guide (PRG-QS-031). | review: owner approval; matrix diff |
+| TRG-T5-007 | The final spec (`trageti-spec-v1.0.md`, consolidating rev2, addendum and amendment) and a verification matrix for 1.0 MUST be accepted and aligned with code, README, CHANGELOG and migration guide. | review: owner approval; matrix diff |
 | TRG-T5-008 | A migration guide `_docs/migration-v0.4-to-v1.0.md` MUST list every break in §2.1 with before/after code. | review: guide checklist |
 | TRG-T5-009 | Upgrade fixtures MUST cover databases from every shipped version, including one produced by the published `0.4.1-alpha.0`. | test: migration fixture suite |
 | TRG-T5-010 | GA MUST publish under `latest`, change `publishConfig.tag` accordingly in the GA commit, and deprecate all `alpha`/`rc` versions with a pointer message. | evidence: `npm view trageti dist-tags` after GA |
 | TRG-T5-011 | No P1 or P2 finding MAY be open at GA; every open P3 MUST have a disposition. | review: findings list |
 | TRG-T5-012 | The adoption gate as decided in §7 MUST be met with evidence. | evidence: gate checklist with links |
-| TRG-T5-013 | Release manager and owner MUST sign the GA gate (PRG-02 §5). | review: sign-off record |
+| TRG-T5-013 | Release manager and owner MUST sign the GA gate. | review: sign-off record |
 
-**Exit gate.** All T5 IDs verified; PM4 trageti half complete.
+**Exit gate.** All T5 IDs verified; 1.0.0 GA published.
 
-**Risks.** TRK-14: an RC finds a Cairn-blocking defect late. Mitigation: at least two RCs, each followed by a Cairn compatibility run; no GA within two weeks of the last behavioural change.
+**Risks.** TRK-14: an RC finds a host-blocking defect late. Mitigation: at least two RCs, each followed by a downstream compatibility run; no GA within two weeks of the last behavioural change.
 
 ### T6. 1.x line
 
@@ -394,63 +394,63 @@ Options: (A) a single-writer lease with heartbeat in the v003 lock table, extend
 
 ## 6. Verification and evidence mapping
 
-| Area | Standard (program) | Where satisfied |
-|---|---|---|
-| Code and test | PRG-QS-001, -002, -003, -005 | INV-12; TRG-T1-015; existing lint, typecheck, coverage jobs |
-| Persisted formats | PRG-QS-004 | TRG-T2-034, TRG-T5-009 |
-| API report and contract | PRG-QS-010, -011, -013 | TRG-T2-029, TRG-T2-031 |
-| Semver and deprecation | PRG-QS-012 | INV-11; TRG-T5-008 |
-| Supply chain | PRG-QS-020..024, -027 | TRG-T3-013..017, TRG-T5-004, -005, TRG-T2-032 |
-| Privacy defaults | PRG-QS-025 | INV-09; TRG-T2-024..026, -030 |
-| Security review | PRG-QS-026 | Security-sensitive changes (key-pragma rejection, adapter network guard, lock/transaction changes) need an Opus review record in the evidence bundle |
-| Documentation | PRG-QS-030..032 | TRG-T4-006..009, TRG-T5-007 |
-| Performance and reliability | PRG-QS-040..042 | TRG-T4-003, -004, TRG-T5-006 |
+| Area | Where satisfied |
+|---|---|
+| Code and test | INV-12; TRG-T1-015; existing lint, typecheck, coverage jobs |
+| Persisted formats | TRG-T2-034, TRG-T5-009 |
+| API report and contract | TRG-T2-029, TRG-T2-031 |
+| Semver and deprecation | INV-11; TRG-T5-008 |
+| Supply chain | TRG-T3-013..017, TRG-T5-004, -005, TRG-T2-032 |
+| Privacy defaults | INV-09; TRG-T2-024..026, -030 |
+| Security review | Security-sensitive changes (key-pragma rejection, adapter network guard, lock/transaction changes, erasure) need a security review record in the evidence bundle |
+| Documentation | TRG-T4-006..009, TRG-T5-007 |
+| Performance and reliability | TRG-T4-003, -004, TRG-T5-006 |
 
 ## 7. 1.0 adoption gate (owner decision D-04: Option B with C backstop)
 
-Rev2 requires: "Three independent consumers have reported production use of v0.3.x without filing P1 regressions for two consecutive minor versions" (`rev2` "1.0 Stabilization Criteria"). Facts against that bar on 2026-12-07: one alpha version is on npm; the only planned consumer is Cairn, which the maintainers also own (so not "independent"), and Cairn's commercial GA (PM5) follows engine GA (PM4) in the program roadmap. As written, the criterion cannot be met before GA by program ordering.
+Rev2 requires: "Three independent consumers have reported production use of v0.3.x without filing P1 regressions for two consecutive minor versions" (`rev2` "1.0 Stabilization Criteria"). Facts against that bar on 2026-12-07: one alpha version is on npm; the only planned consumer is a downstream host that the maintainers also own (so not "independent"). As written, the criterion cannot be met before GA with the consumers that exist today.
 
 | Option | Definition | For | Against |
 |---|---|---|---|
-| A. Keep | 3 independent production consumers across 2 consecutive minors | Strongest signal | PM4 has no date; conflicts with program ordering; incentive to relabel consumers |
-| B. Revise (recommended) | 1 production-pilot consumer (Cairn at a pilot practice, per PM3) plus 2 external design-partner or OSS integrations, each running at least two consecutive RCs over at least 8 weeks, with a published case study (TRG-T4-016) and no open P1 regressions | Achievable; evidence is public and checkable; keeps independence requirement for 2 of 3 | Weaker than 3 production users; depends on recruiting partners |
-| C. Time-boxed beta | GA after a fixed 12-week RC window with zero P1s and full evidence bundle; consumer evidence becomes a post-GA metric | Unblocks the program | Contradicts rev2 as written; stable API with unproven adoption |
+| A. Keep | 3 independent production consumers across 2 consecutive minors | Strongest signal | GA has no date; depends on consumers that do not yet exist; incentive to relabel consumers |
+| B. Revise (recommended) | 1 early-production consumer (may be maintainer-owned) plus 2 external design-partner or OSS integrations, each running at least two consecutive RCs over at least 8 weeks, with a published case study (TRG-T4-016) and no open P1 regressions | Achievable; evidence is public and checkable; keeps independence requirement for 2 of 3 | Weaker than 3 production users; depends on recruiting partners |
+| C. Time-boxed beta | GA after a fixed 12-week RC window with zero P1s and full evidence bundle; consumer evidence becomes a post-GA metric | Unblocks GA | Contradicts rev2 as written; stable API with unproven adoption |
 
-**Decided 2026-12-08 (OD-043): B, with C as the backstop.** If fewer than two external integrations exist 12 weeks after T4 exit, the owner chooses between extending the RC window and shipping under C with the adoption status stated in the release notes. Choosing B or C requires CH-11, applied through the amendment draft (item A-19).
+**Decided 2026-12-08 (D-04): B, with C as the backstop.** If fewer than two external integrations exist 12 weeks after T4 exit, the owner chooses between extending the RC window and shipping under C with the adoption status stated in the release notes. Choosing B or C requires CH-11, applied through the amendment draft (item A-19).
 
 ## 8. Owner decisions (recorded 2026-12-08)
 
-The authoritative register is `cairn-stack:_docs/program/07-decision-register.md`.
+This table is the trageti record of these decisions.
 
-| Ref | Decision | Register | Outcome |
-|---|---|---|---|
-| D-01 | Score contract after rerank (CH-01, CH-02) | OD-040 | Accepted: R-01 option A |
-| D-02 | Tenant/ID policy (R-02) | OD-041 | Accepted |
-| D-03 | Multi-process model (R-03): WAL + `BEGIN IMMEDIATE` | OD-042 | Accepted |
-| D-04 | 1.0 adoption gate (§7) | OD-043 | Accepted: Option B, Option C backstop. Applied through A-19. Case-study consent is counsel question CQ-015. |
-| D-05 | Node floor `>=22` | OD-044 | Accepted |
-| D-06 | Packaging (R-04): companion packages and workspace conversion | OD-045 | Accepted |
-| D-07 | CH-08 reversal (extension values in core writers) | OD-046 | Accepted |
-| D-08 | Agent-doc pointer | OD-047 | Accepted with changes. Rather than re-pointing at rev2, `CLAUDE.md` and `AGENTS.md` were adapted from the `cairn-stack` templates and stay version-agnostic. They defer to `_docs/specs/README.md` (TRG-T0-004). |
+| Ref | Decision | Outcome |
+|---|---|---|
+| D-01 | Score contract after rerank (CH-01, CH-02) | Accepted: R-01 option A |
+| D-02 | Tenant/ID policy (R-02) | Accepted |
+| D-03 | Multi-process model (R-03): WAL + `BEGIN IMMEDIATE` | Accepted |
+| D-04 | 1.0 adoption gate (§7) | Accepted: Option B, Option C backstop. Applied through A-19. Case-study consent wording needs legal review (TRG-T4-013, -016). |
+| D-05 | Node floor `>=22` | Accepted |
+| D-06 | Packaging (R-04): companion packages and workspace conversion | Accepted |
+| D-07 | CH-08 reversal (extension values in core writers) | Accepted |
+| D-08 | Agent-doc pointer | Accepted with changes. Rather than re-pointing at rev2, `CLAUDE.md` and `AGENTS.md` were adapted from the maintainers' agent-guidance templates and stay version-agnostic. They defer to `_docs/specs/README.md` (TRG-T0-004). |
 
-## 9. Cairn consumer compatibility
+## 9. Downstream host compatibility
 
-| Cairn need (ADR-0010 and C3/C6) | trageti provision | Requirement |
+Generic needs of a host that embeds trageti in its own encrypted database. Downstream consumer requirements are tracked privately by their owners and may reference the rows below; this plan does not define them.
+
+| Host need | trageti provision | Requirement |
 |---|---|---|
 | Handle opened and keyed by host; trageti never keys | `new TragetiStore(db, ...)` and `create({database: handle})` already accept a host handle; `prepareDatabase` runs WAL, busy timeout, FK on and loads sqlite-vec | TRG-T2-018..022 |
 | Driver is SQLCipher-capable | Lazy `better-sqlite3` load or npm alias | TRG-T2-019 |
-| One namespace per patient; erasure via `deleteNamespace` | `deleteNamespace` plus extension cascade; residue test | TRG-T2-009 |
-| `assertion_approvals` `SchemaExtension` with `namespaceColumn: patient_id` | Existing `TableExtension.referencesNamespace`/`namespaceColumn`; approval gating at retrieval | TRG-T2-012 |
+| One namespace per data subject; erasure via `deleteNamespace` | `deleteNamespace` plus extension cascade; residue test | TRG-T2-009 |
+| Host-defined approvals extension table with a `namespaceColumn` | Existing `TableExtension.referencesNamespace`/`namespaceColumn`; approval gating at retrieval | TRG-T2-012 |
 | Schema versions tracked separately; backup manifest records both | `trageti_schema_version`, no `user_version` use | TRG-T2-023, TRG-T2-034 |
-| Local embeddings via loopback llama-server (later paired LAN nodes) | OpenAI-compatible adapter, loopback default, explicit `allowedHosts` for LAN | TRG-T2-024..027 |
+| Local embeddings via a loopback OpenAI-compatible server, optionally on allow-listed LAN hosts | OpenAI-compatible adapter, loopback default, explicit `allowedHosts` | TRG-T2-024..027 |
 | Hybrid retrieval, snapshot and trajectory, `requireCitationExcerpt` | Existing; determinism preserved | INV-05, INV-07 |
-| No PHI in logs | Log canary; identifier-class namespace fields (Cairn should use opaque patient UUIDs as namespaces) | TRG-T2-030 |
-| Tauri-spawned Node sidecar | `sqliteVecPath`; sidecar guide and smoke | TRG-T3-011, -012 |
-| Tier 2 multi-process writes and tenant/ID policy | Immediate transactions, typed busy, multi-process suite, `idPolicy`, `crossNamespaceLinks` | TRG-T2-007, -008, -013..017 |
+| No sensitive content in logs or error messages | Log canary; identifier-class namespace fields (hosts should use opaque identifiers as namespaces) | TRG-T2-030 |
+| Multi-process writes on one host and tenant/ID policy | Immediate transactions, typed busy, multi-process suite, `idPolicy`, `crossNamespaceLinks` | TRG-T2-007, -008, -013..017 |
+| Bundled Node sidecar (Electron or Tauri) | `sqliteVecPath`; sidecar guide and smoke | TRG-T3-011, -012 |
 | trageti stays independent and MIT | Dependency guard and licence job | TRG-T2-032 |
 | Pinning to an RC then GA | `rc` dist-tag, compatibility report | TRG-T5-001, -002 |
-
-Cairn requirement IDs (`CRN-C3-*`, `CRN-C6-*`) will reference the rows above. This plan does not define them.
 
 ## 10. Risk summary
 
@@ -458,20 +458,18 @@ Cairn requirement IDs (`CRN-C3-*`, `CRN-C6-*`) will reference the rows above. Th
 |---|---|---|---|---|---|
 | TRK-01 | Addendum approval delayed | T0 | Medium | Low | trageti maintainers |
 | TRK-02 | CH-03 rejects previously accepted imports | T1 | Medium | Medium | trageti maintainers |
-| TRK-03 | SQLCipher driver cannot load sqlite-vec or FTS5 | T2 | Medium | High | trageti maintainers with Cairn |
+| TRK-03 | SQLCipher driver cannot load sqlite-vec or FTS5 | T2 | Medium | High | trageti maintainers with downstream hosts |
 | TRK-04 | Immediate-transaction contention | T2 | Low | Medium | trageti maintainers |
 | TRK-05 | Filter design creep | T2 | Medium | Medium | trageti maintainers |
 | TRK-06 | Companion packages slow adoption | T2 | Low | Low | trageti maintainers |
 | TRK-07 | sqlite-vec pre-1.0 churn | T3 | Medium | High | trageti maintainers |
 | TRK-08 | No musl/arm64 sqlite-vec artifact | T3 | Medium | Medium | trageti maintainers |
-| TRK-09 | Node 20 end-of-life (closed by D-05) | T3 | n/a | n/a | Program Owner |
+| TRK-09 | Node 20 end-of-life (closed by D-05) | T3 | n/a | n/a | owner |
 | TRK-10 | Windows WAL file handling | T3 | Medium | Low | trageti maintainers |
 | TRK-11 | 1M benchmark resources | T4 | Medium | Low | trageti maintainers |
 | TRK-12 | Brute-force vector latency at scale | T4 | Medium | Medium | trageti maintainers |
-| TRK-13 | No design partners | T4/T5 | Medium | High | Program Owner |
-| TRK-14 | Late Cairn-blocking RC defect | T5 | Low | High | release manager |
-
-The Program Owner assigns program register IDs (`RSK-NNN`) when these are promoted into `cairn-stack:_docs/program/05-risk-register.md`.
+| TRK-13 | No design partners | T4/T5 | Medium | High | owner |
+| TRK-14 | Late host-blocking RC defect | T5 | Low | High | release manager |
 
 ## Change log
 

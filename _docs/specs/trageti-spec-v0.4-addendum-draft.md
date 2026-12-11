@@ -176,9 +176,9 @@ Proposed additions to `_docs/specs/trageti-spec-v0.3-verification.md` after appr
 
 Fifteen error-code values are currently absent from the matrix: `CONNECTION_VERIFICATION_ERROR`, `MIGRATION_ERROR`, `NAMESPACE_HASH_COLLISION`, `NAMESPACE_NOT_INITIALIZED`, `NAMESPACE_OPERATION_LOCKED`, `RERANKER_BATCH_LENGTH_MISMATCH`, `RERANKER_ERROR`, `RERANKER_INVALID_OUTPUT`, `RETRIEVAL_VECTOR_INDEX_NOT_READY`, `SCHEMA_EXTENSION_ERROR`, `SCORER_REQUIRES_BATCH_CONTEXT`, `SUPERSESSION_DEPTH_EXCEEDED`, `TOKEN_COUNTER_ERROR`, `TOKEN_COUNTER_INVALID_OUTPUT`, `VALIDATION_ERROR`.
 
-## 11. Agent documents (resolved by owner decision OD-047)
+## 11. Agent documents (resolved by owner decision D-08)
 
-The pointer edits originally proposed here were replaced by the owner's decision of 2026-12-08 (D-08, OD-047). `CLAUDE.md` and `AGENTS.md` were adapted from the `cairn-stack` agent-guidance templates, and they name no spec version. They defer to `_docs/specs/README.md`, which names the active contract, the precedence rule and the verification matrix. When this addendum is accepted, move its row in that index from "Drafts" to "Active contract". No agent document needs to change. `_docs/dev/README.md` is updated under TRG-T0-007.
+The pointer edits originally proposed here were replaced by the owner's decision of 2026-12-08 (D-08). `CLAUDE.md` and `AGENTS.md` were adapted from the maintainers' agent-guidance templates, and they name no spec version. They defer to `_docs/specs/README.md`, which names the active contract, the precedence rule and the verification matrix. When this addendum is accepted, move its row in that index from "Drafts" to "Active contract". No agent document needs to change. `_docs/dev/README.md` is updated under TRG-T0-007.
 
 ## 12. Approval record
 
@@ -193,4 +193,4 @@ The pointer edits originally proposed here were replaced by the owner's decision
 | Version | Date | Change |
 |---|---|---|
 | 0.1.0 | 2026-12-07 | Initial draft covering package 0.4.2-alpha.0 as implemented at `f4f7537`. |
-| 0.2.0 | 2026-12-08 | §11 replaced: agent docs are now version-agnostic and defer to `_docs/specs/README.md` (OD-047). |
+| 0.2.0 | 2026-12-08 | §11 replaced: agent docs are now version-agnostic and defer to `_docs/specs/README.md` (D-08). |

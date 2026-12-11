@@ -49,4 +49,4 @@ Drafts are **not** contract. When a draft is accepted, move its row to "Active c
 
 | Version | Date | Change |
 |---|---|---|
-| 1.0.0 | 2026-12-08 | Created as the single source naming the active contract (owner decision OD-047: agent guidance stays version-agnostic). |
+| 1.0.0 | 2026-12-08 | Created as the single source naming the active contract (owner decision D-08: agent guidance stays version-agnostic). |

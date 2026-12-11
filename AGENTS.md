@@ -19,7 +19,7 @@ Guidance for AI agents working in this repository. `CLAUDE.md` only points here;
   - **Every plan includes an "Invariants to Preserve" section** before any phase or task breakdown. List only invariants relevant to the task: public API contracts, schema and data integrity, migration safety, error and log code contracts, spec decisions, backward compatibility and verification requirements. For each one, state how the implementation or verification preserves it. If an invariant is intentionally changed, say so explicitly and name the affected docs, tests and compatibility surfaces.
   - **Never overwrite an existing plan blind.** Read it first and summarise its contents, decisions, assumptions and open risks. If replacing it is still right, state what is preserved, changed and discarded.
 - **`README.md` and `_docs/`** must stay accurate. Update them in the same change that alters behaviour. Document what is true now, not what was intended.
-- **Program context.** Cross-product decisions (ADRs, the owner decision register) live in the `qwandery/cairn-stack` program corpus. trageti-specific decisions are recorded in the trageti roadmap and the spec drafts.
+- **Decision records.** trageti decisions are recorded in the roadmap (`_docs/plans/`) and the spec drafts (`_docs/specs/`). Everything a contributor needs is in this repository.
 
 ## Project structure
 
