@@ -3,8 +3,8 @@ id: TRG-SPECS-INDEX
 title: trageti Specification Index
 status: accepted
 owner: trageti maintainers
-version: 1.0.0
-last-reviewed: 2026-12-08
+version: 1.0.1
+last-reviewed: 2026-12-11
 supersedes: []
 ---
 
@@ -29,7 +29,7 @@ Drafts are **not** contract. When a draft is accepted, move its row to "Active c
 | Document | Scope | Status |
 |---|---|---|
 | [`trageti-spec-v0.4-addendum-draft.md`](trageti-spec-v0.4-addendum-draft.md) | Folds the 0.4.x surfaces into the contract | draft; acceptance is TRG-T0-001 |
-| [`trageti-spec-v1.0-amendment-draft.md`](trageti-spec-v1.0-amendment-draft.md) | 1.0 changes A-01 to A-19 | draft |
+| [`trageti-spec-v1.0-amendment-draft.md`](trageti-spec-v1.0-amendment-draft.md) | 1.0 changes A-01 to A-20 | draft |
 
 ## Historical (do not implement from these)
 
@@ -50,3 +50,4 @@ Drafts are **not** contract. When a draft is accepted, move its row to "Active c
 | Version | Date | Change |
 |---|---|---|
 | 1.0.0 | 2026-12-08 | Created as the single source naming the active contract (owner decision D-08: agent guidance stays version-agnostic). |
+| 1.0.1 | 2026-12-11 | Amendment draft row now lists A-01 to A-20. Decision reference uses the trageti ID D-08. |

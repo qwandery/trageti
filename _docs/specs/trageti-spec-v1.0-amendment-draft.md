@@ -42,6 +42,7 @@ Source plan: `_docs/plans/trageti-1.0-roadmap.md` (TRG-PLAN-1.0). Roadmap requir
 | A-17 Runtime floor | Tighten | T3 | D-05 |
 | A-18 Contract freeze and log-field classification | Governance, Add | T2 | none |
 | A-19 1.0 stabilization criteria | Governance | T4/T5 | D-04 |
+| A-20 Erasure hygiene | Tighten, Add | T2 | open (see item) |
 
 ## 2. Correctness items (T1)
 
@@ -160,6 +161,8 @@ Source plan: `_docs/plans/trageti-1.0-roadmap.md` (TRG-PLAN-1.0). Roadmap requir
 | Decision and owner | The trageti maintainers, consulting downstream host maintainers, MUST choose the candidate or the alternative by the T2 mid-point and record the outcome in this item before it becomes normative. Until then it is not part of the proposed contract. Roadmap TRG-T2-012. |
 | Affected | Rev2 SchemaExtensions; README; tests: approval-gating fixture; verification matrix. |
 
+> **Open owner decision:** A-11 is design pending, but a downstream host treats approval gating before ranking as required. The owner decides whether A-11 becomes a 1.0 requirement or stays optional with the documented alternative.
+
 ### A-12 Metadata filters and extension values on assertion write
 
 | Aspect | Content |
@@ -192,6 +195,19 @@ Source plan: `_docs/plans/trageti-1.0-roadmap.md` (TRG-PLAN-1.0). Roadmap requir
 | Compatibility | Behavioural change in crash recovery timing only. Hosts with provider calls longer than the heartbeat are unaffected because the timer runs while awaiting. |
 | Affected | Addendum ADD-27/28; README; `reindex.ts`; tests: fake timers, lost-lock abort, cross-process `SIGKILL` recovery; roadmap TRG-T2-017. |
 
+### A-20 Erasure hygiene
+
+| Aspect | Content |
+|---|---|
+| Current | `deleteNamespace` deletes rows in one transaction (`TragetiStore.ts:1170-1207`). trageti never sets `PRAGMA secure_delete`, never runs FTS5 `'optimize'` and never checkpoints the WAL, so freed pages, old FTS segments and WAL frames can still hold erased content. An extension table with `referencesNamespace: true` and no `namespaceColumn` is rejected at `init()` (`src/db/schema/extensions.ts:63`), but `deleteNamespace` would skip it with `continue` (`TragetiStore.ts:1185`) if it met one. |
+| Proposed | "Erasure of a namespace covers physical remnants. After `deleteNamespace` and the hygiene steps (`PRAGMA secure_delete` on before the deletes, FTS5 `'optimize'` on trageti's full-text index, `PRAGMA wal_checkpoint(TRUNCATE)`), neither the database file nor its WAL may contain the namespace's content. `deleteNamespace` MUST throw a typed error, before deleting anything, if a registered extension table references namespaces without a `namespaceColumn`; it MUST NOT skip it. Backups and copies taken before erasure still contain the erased data; their retention is the host's responsibility." |
+| Rationale | Hosts that use one namespace per data subject rely on `deleteNamespace` for erasure requests. Row deletion alone leaves recoverable content on disk. |
+| Compatibility | Tightening of `deleteNamespace` for a configuration that registration already rejects. The hygiene steps may cost time on large databases. |
+| Decision | Open: whether trageti or the host runs the hygiene steps, and whether erasure overrides a held operation lock. Both are owner decisions recorded in roadmap T2. |
+| Affected | Rev2 Maintenance (`deleteNamespace`) and Security Considerations; README erasure guidance; tests: erasure residue, canary byte scan of database and WAL, forced extension-table configuration; roadmap TRG-T2-009, -035, -036. |
+
+> **Open owner decision:** whether trageti or the host owns physical deletion (`secure_delete`, FTS `optimize`, WAL truncation act on the whole shared database), whether erasure overrides a held namespace operation lock (`NAMESPACE_OPERATION_LOCKED`; a crashed holder blocks it until the lock goes stale), and how mutators behave inside a transaction the host already holds.
+
 ## 6. Platform and packaging (T2/T3)
 
 ### A-15 SQLCipher compatibility profile and peer dependencies
@@ -202,6 +218,7 @@ Source plan: `_docs/plans/trageti-1.0-roadmap.md` (TRG-PLAN-1.0). Roadmap requir
 | Proposed | (1) Add a "SQLCipher compatibility profile" section: "The host opens and keys the database, then passes the handle to `TragetiStore.create({ database })` or `new TragetiStore(db, ...)`. trageti MUST NOT handle, store, log or require key material and adds no encryption flag. The profile covers any driver exposing the `better-sqlite3` API (including `better-sqlite3-multiple-ciphers`) on which the full test suite passes; tested driver and version pairs are listed in `_docs/guides/sqlcipher-profile.md`." (2) "`prepareDatabase({ pragmas })` MUST reject `key`, `rekey`, `hexkey`, `textkey` and `cipher*` keys with `ValidationError` and MUST NOT echo values." (3) "`better-sqlite3` is an optional peer. `import 'trageti'` MUST NOT require it to resolve when the host supplies a handle; trageti loads it lazily and throws `MissingPeerDependencyError` only when it must open a file path. An npm alias of a drop-in fork under the name `better-sqlite3` is a supported install." (4) Add `PrepareDatabaseOptions.sqliteVecPath?: string` (absolute path to the loadable extension, existence checked) for bundled sidecars. (5) Keep "does not encrypt the database" in "Does Not Do". |
 | Rationale | trageti stays encryption-agnostic but must be provably usable inside a host's SQLCipher database, including vec0, FTS5, WAL, backup and rekey. A key-pragma rejection stops key material from transiting trageti. Lazy loading lets a host ship only its cipher-capable driver. |
 | Compatibility | Additive, except that previously accepted `key`/`rekey` pragma values now throw (a defect fix). |
+| Open owner decision | Whether the profile should refuse a string path (which opens or creates an unencrypted file through the plain driver) or a handle that is not keyed. Refusing would require trageti to detect keying, in tension with "encryption is out of scope" (roadmap INV-10). |
 | Affected | Rev2 "Peer Dependencies", Security Considerations, Open Questions, "Does Not Do"; README install and security sections; `package.json` peer metadata; `prepareDatabase.ts`; CI job `sqlcipher`; tests: key rejection, lazy load e2e, full suite on keyed DB, vec0/FTS5/WAL/backup/rekey, host-runner coexistence (either order, `user_version` untouched); `_docs/guides/sqlcipher-profile.md`; roadmap TRG-T2-018..023, TRG-T3-011. |
 
 ### A-16 Embedding-adapter packaging (resolves the rev2 open question)
@@ -231,7 +248,7 @@ Source plan: `_docs/plans/trageti-1.0-roadmap.md` (TRG-PLAN-1.0). Roadmap requir
 | Aspect | Content |
 |---|---|
 | Current | Rev2 "Versioning Policy" makes `TRGT_*` codes and `trageti.*` metric names public from 1.0 but the spec lists neither completely: three log codes and 20 error-code literals appear in `src/` but not in rev2 (addendum §8). `TRGT_CROSS_NAMESPACE_LINK` and others log namespace identifiers. |
-| Proposed | (1) "At 1.0 the set of `ErrorCode` values, `TRGT_*` log/warning codes and `trageti.*` metric names is frozen: none may be renamed, removed or repurposed; additions are minor-version changes." Enforced by a checked-in contract snapshot (roadmap TRG-T2-029). (2) New codes introduced by this amendment: `RETRIEVAL_INVALID_RERANK_CANDIDATE_LIMIT`, `RERANKER_TIMEOUT`, `STORE_BUSY`, `TRGT_RERANKER_FALLBACK`. (3) "Log and metric fields are classified. Namespace identifiers are identifier-class fields: hosts that use patient or client identifiers as namespaces MUST pass a `Logger` that redacts them or use opaque namespace values. No field may carry assertion text, episode content, excerpts, query text or vectors." Enforced by a canary test (TRG-T2-030). (4) Every export carries a release tag (`@public`, `@beta`, `@internal`) in an api-extractor report. (5) Deprecated symbols `NewAssertion`, `DefaultScorer`, `RetrievalScorer` and `store.advanced.closeAssertion` are retained through 1.x (INV-11). |
+| Proposed | (1) "At 1.0 the set of `ErrorCode` values, `TRGT_*` log/warning codes and `trageti.*` metric names is frozen: none may be renamed, removed or repurposed; additions are minor-version changes." Enforced by a checked-in contract snapshot (roadmap TRG-T2-029). (2) New codes introduced by this amendment: `RETRIEVAL_INVALID_RERANK_CANDIDATE_LIMIT`, `RERANKER_TIMEOUT`, `STORE_BUSY`, `TRGT_RERANKER_FALLBACK`. (3) "Log and metric fields are classified. Namespace identifiers are identifier-class fields: hosts that use patient or client identifiers as namespaces MUST pass a `Logger` that redacts them or use opaque namespace values. No field may carry assertion text, episode content, excerpts, query text or vectors. The same classification applies to thrown error messages and error metadata: they carry IDs, namespaces and types only, never content, and hosts that use personal identifiers as namespaces MUST use opaque namespace values or redact error messages before logging or displaying them." Enforced by a canary test (TRG-T2-030). (4) Every export carries a release tag (`@public`, `@beta`, `@internal`) in an api-extractor report. (5) Deprecated symbols `NewAssertion`, `DefaultScorer`, `RetrievalScorer` and `store.advanced.closeAssertion` are retained through 1.x (INV-11). |
 | Rationale | Freezing requires a complete inventory first; classification turns the existing "logs are low-sensitivity" sentence into a testable rule. |
 | Compatibility | Additive. |
 | Affected | Rev2 Logging and Observability, Metrics, Error Model, Versioning Policy; addendum §8; verification matrix; contract snapshot test; log-sensitivity test; api-extractor report; roadmap TRG-T2-029..031. |
@@ -276,6 +293,7 @@ New questions raised by the 1.0 planning and tracked, not resolved here: relevan
 | A-06 | `rerankCandidateLimit < limit` rejected; rerank tie order | "Reranker candidate limit" |
 | A-08 | `explain()` throws for unready vector strategy | "explain() parity" |
 | A-14 | Stale-lock recovery 24 h to 15 min | "Operation lock timing" |
+| A-20 | `deleteNamespace` throws for an unregistrable extension-table configuration; erasure hygiene steps documented | "Erasure and backups" |
 | A-15 | `key`/`rekey` pragma values rejected; optional peer | "Encrypted databases" |
 | A-17 | Node 18 and Node 20 dropped | "Runtime floor" |
 | A-07, A-09, A-10, A-11, A-12, A-13, A-16, A-18 | Additive | Listed under "New in 1.0" |

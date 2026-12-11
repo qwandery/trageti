@@ -37,7 +37,7 @@ Guidance for AI agents working in this repository. `CLAUDE.md` only points here;
 
 ## Contracts
 
-- **Error and log codes.** Stable `ErrorCode` values live in `src/errors/`. `TRGT_`-prefixed log codes live in `src/internal/logger.ts`. Both are public contract: never rename or repurpose an existing code; add a new one instead. Error messages never embed content (IDs, namespaces and types only).
+- **Error and log codes.** Stable `ErrorCode` values live in `src/errors/`. `TRGT_`-prefixed log codes live in `src/internal/logger.ts`. Both are public contract: never rename or repurpose an existing code; add a new one instead. Error messages never embed content (IDs, namespaces and types only). Namespaces may be personal identifiers (for example a patient or client ID), so treat them as identifier-class in error messages exactly as in log fields: add one only where the code's existing contract already carries it.
 - **Migrations.** Migrations live in `src/db/migrations/v00N_*.ts` and are applied by `runner.ts`. Once shipped, a migration is append-only and idempotent. Live tables use the `trageti_` prefix. Legacy `trl_` names survive only in historical docs, fixtures and demo material.
 - **Coverage gate.** Thresholds are 95% for lines, functions and statements, and 85% for branches (`vitest.config.ts`). Keep it green.
 
