@@ -126,7 +126,12 @@ async function liveSynthesisOrNull(
   return null;
 }
 
-function contextOptionsFromQuery(query: RetrievalQuery, tokenBudget?: number): ContextAssemblyOptions {
+/**
+ * Build context-assembly options from a retrieval query, so the context a
+ * synthesis step sees is the one the query would retrieve. Every retrieval
+ * field is carried over, including the reranker and the pre-ranking filters.
+ */
+export function contextOptionsFromQuery(query: RetrievalQuery, tokenBudget?: number): ContextAssemblyOptions {
   const options: ContextAssemblyOptions = {
     namespace: query.namespace,
     temporalAnchor: query.temporalAnchor,
@@ -145,6 +150,12 @@ function contextOptionsFromQuery(query: RetrievalQuery, tokenBudget?: number): C
   if (query.mode !== undefined) options.mode = query.mode;
   if (query.retrievalStrategy !== undefined) options.retrievalStrategy = query.retrievalStrategy;
   if (query.scorer !== undefined) options.scorer = query.scorer;
+  if (query.reranker !== undefined) options.reranker = query.reranker;
+  if (query.rerankCandidateLimit !== undefined) options.rerankCandidateLimit = query.rerankCandidateLimit;
+  if (query.rerankTimeoutMs !== undefined) options.rerankTimeoutMs = query.rerankTimeoutMs;
+  if (query.rerankFailureMode !== undefined) options.rerankFailureMode = query.rerankFailureMode;
+  if (query.where !== undefined) options.where = query.where;
+  if (query.existsIn !== undefined) options.existsIn = query.existsIn;
   if (query.middleware !== undefined) options.middleware = query.middleware;
   if (query.debug !== undefined) options.debug = query.debug;
   if (query.signal !== undefined) options.signal = query.signal;
