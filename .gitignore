@@ -154,3 +154,10 @@ vite.config.ts.timestamp-*
 /*.db
 /demos/.local/
 bench-results*.json
+docs/api/
+docs/.vitepress/dist/
+docs/.vitepress/cache/
+docs/guide.md
+docs/migration.md
+docs/guides/
+docs/public/assets/

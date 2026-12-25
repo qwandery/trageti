@@ -1,0 +1,31 @@
+name: Docs
+
+# Builds the documentation site and the generated API reference on every
+# change, so a broken page or an API that no longer documents cleanly is found
+# before release. Publishing the site is a separate, owner-controlled step.
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build the site and the API reference
+        run: npm run docs:build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: docs-site
+          path: docs/.vitepress/dist
+          retention-days: 7

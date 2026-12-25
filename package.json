@@ -57,6 +57,10 @@
     "check:api-changeset": "node scripts/check-api-changeset.mjs",
     "check:package": "publint --strict && attw --pack . --profile node16",
     "check:audit": "node scripts/check-audit.mjs",
+    "docs:api": "typedoc",
+    "docs:pages": "node scripts/build-docs-pages.mjs",
+    "docs:build": "npm run docs:pages && npm run docs:api && vitepress build docs",
+    "docs:dev": "npm run docs:pages && npm run docs:api && vitepress dev docs",
     "bench": "npm run build && node bench/run.mjs",
     "bench:check": "npm run build && node bench/run.mjs --size 10k --out bench-results.json && node bench/compare.mjs bench/baselines/10k.json bench-results.json",
     "packages:build": "npm run build --workspaces --if-present",
@@ -98,8 +102,11 @@
     "sqlite-vec": "^0.1.9",
     "tsup": "^8.2.0",
     "tsx": "^4.19.0",
+    "typedoc": "0.28.15",
+    "typedoc-plugin-markdown": "4.9.0",
     "typescript": "^5.5.0",
     "typescript-eslint": "^8.3.0",
+    "vitepress": "1.6.4",
     "vitest": "^2.0.0"
   },
   "keywords": [

@@ -38,6 +38,38 @@ retrieval.
 - Pre-built binaries ship for Linux x64, macOS (arm64 + x64), and Windows x64
 - For other platforms, see the [sqlite-vec documentation](https://alexgarcia.xyz/sqlite-vec)
 
+## Quick start
+
+This runs as it is: a local database file, keyword retrieval, no embedding model. It records a fact, replaces it with a newer one, and asks what was true at two points in time.
+
+```typescript
+import { TragetiStore, selfCitation } from 'trageti';
+
+const ns = 'notes';
+const store = await TragetiStore.create({
+  database: 'quickstart.db',
+  namespace: ns,
+  prepare: { loadSqliteVec: false },
+});
+await store.writeEpisode({ id: 'ep-1', namespace: ns, position: 1, occurredAt: '', type: 'note', content: 'Plans.' });
+
+const fact = (id: string, content: string, validFrom: number, supersedesId?: string) => ({
+  ...{ id, namespace: ns, type: 'fact', content, validFrom, confidence: 0.9, sourceEpisodeId: 'ep-1' },
+  ...(supersedesId && { supersedesId }),
+  citations: [selfCitation({ assertionId: id, episodeId: 'ep-1', content })],
+});
+await store.writeAssertion(fact('a-1', 'The launch is planned for March.', 1));
+await store.writeAssertion(fact('a-2', 'The launch has moved to May.', 5, 'a-1'));
+
+const asOf = (temporalAnchor: number) => store.retrieve({ namespace: ns, queryText: 'launch', temporalAnchor });
+console.log((await asOf(2)).results[0]?.content); // The launch is planned for March.
+console.log((await asOf(9)).results[0]?.content); // The launch has moved to May.
+
+await store.close();
+```
+
+The sections below add vector search, citations to source documents, and the rest of the API.
+
 ## Quick start — hybrid retrieval
 
 ```typescript
