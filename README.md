@@ -340,14 +340,14 @@ integer not less than `limit`, so that every returned result has been
 reranked; otherwise retrieval throws
 `RETRIEVAL_INVALID_RERANK_CANDIDATE_LIMIT`.
 
-### Candidate pool and stable ranking
+### Ranking, recency and the candidate pool
 
-Each branch (vector and keyword) fetches `limit * 3` candidates by relevance, and the scorer then orders them. `candidatePoolSize` changes how many are fetched (an integer from `limit` up to 10000; otherwise retrieval throws `RETRIEVAL_INVALID_CANDIDATE_POOL_SIZE`).
+Each branch (vector and keyword) fetches `limit * 3` candidates by relevance, and the scorer orders them.
 
-How much the pool size matters depends on the scorer's recency mode:
+The default scorer, `RRFScorer`, computes relevance by reciprocal rank fusion over the vector and keyword lists, and then applies recency as a boost: `relevance * (1 + recencyBoost * recency)`. Recency is a value between 0 and 1 taken from the assertion's position within the namespace, and `recencyBoost` defaults to 0.25, so the most recent assertion's relevance is raised by 25%. Two properties follow:
 
-- **Rank modes** (`'position-rank'`, the default, and `'anchor-distance'`). Recency is a third ranked list with the same weight as relevance. A candidate's recency rank depends on which other candidates were fetched, so results change with the pool size, and a larger pool lets recent but less relevant assertions displace relevant ones. In the benchmark, the on-topic share of the top 10 fell from 0.73 to 0.48 as the pool grew from 30 to 1000. With these modes, keep the pool small.
-- **Boost modes** (`'position-boost'` and `'anchor-boost'`). Recency is an absolute value between 0 and 1 that multiplies relevance: `relevance * (1 + recencyBoost * recency)`. A candidate's score does not depend on the other candidates, so the top results are the same whatever the pool size, and recency reorders relevant assertions without promoting irrelevant ones. In the same benchmark the on-topic share was 0.77 at every pool size.
+- **Results do not depend on the pool size.** A candidate's score is the same whichever other candidates were fetched, so a larger `candidatePoolSize` costs time and changes nothing once the pool covers the answer.
+- **Recency reorders relevant assertions; it does not promote irrelevant ones.**
 
 ```typescript
 import { RRFScorer, TragetiStore } from 'trageti';
@@ -356,11 +356,17 @@ const store = await TragetiStore.create({
   database: 'my-store.db',
   namespace: 'my-namespace',
   embeddingDimension: 384,
+  // Optional: these are the defaults.
   scorer: new RRFScorer({ recencyMode: 'position-boost', recencyBoost: 0.25 }),
 });
 ```
 
-`recencyBoost` is how much the most recent assertion's relevance is raised (0.25 means 25%). `bench/README.md` shows how to measure both modes on your own data.
+Other `recencyMode` values:
+
+- `'anchor-boost'`: the same, with recency measured by closeness to the query's temporal anchor.
+- `'position-rank'` and `'anchor-distance'`: recency is a third ranked list fused with the same weight as relevance. `'position-rank'` was the default before 1.0. A candidate's recency rank depends on which other candidates were fetched, so results change with the pool size, and a large pool lets recent but weakly relevant assertions displace relevant ones. Use these only with a small pool.
+
+`candidatePoolSize` sets how many candidates each branch fetches (an integer from `limit` up to 10000; otherwise retrieval throws `RETRIEVAL_INVALID_CANDIDATE_POOL_SIZE`). `bench/README.md` has measurements for both kinds of mode and shows how to run them on your own data.
 
 ### Vector search performance
 

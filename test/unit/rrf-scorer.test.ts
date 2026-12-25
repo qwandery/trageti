@@ -102,8 +102,8 @@ describe('RRFScorer recency boost modes', () => {
     },
   );
 
-  it('the rank modes do not have that property, which is why the boost modes exist', () => {
-    const scorer = new RRFScorer();
+  it('the rank modes do not have that property, which is why the boost modes are the default', () => {
+    const scorer = new RRFScorer({ recencyMode: 'position-rank' });
     const small = scorer.scoreBatch(pool(30), ctx);
     const large = scorer.scoreBatch(pool(300), ctx);
     expect(large.slice(0, 30)).not.toEqual(small);
@@ -175,10 +175,31 @@ describe('RRFScorer recency boost modes', () => {
     expect(() => new RRFScorer({ recencyBoost: 0 })).not.toThrow();
   });
 
-  it('the default mode is unchanged', () => {
+  it('the default is position-boost with a boost of 0.25', () => {
     const candidates = pool(12);
     expect(new RRFScorer().scoreBatch(candidates, ctx)).toEqual(
-      new RRFScorer({ recencyMode: 'position-rank' }).scoreBatch(candidates, ctx),
+      new RRFScorer({ recencyMode: 'position-boost', recencyBoost: 0.25 }).scoreBatch(candidates, ctx),
     );
+  });
+
+  it('position-rank, the default before 1.0, still fuses recency as a third ranked list', () => {
+    const scorer = new RRFScorer({ recencyMode: 'position-rank' });
+    const [older, newer] = scorer.scoreBatch(
+      [candidate({ semanticDistance: 0.1, position: 1 }), candidate({ semanticDistance: 0.2, position: 10 })],
+      ctx,
+    );
+    expect(older).toBeCloseTo(1 / 61 + 1 / 62, 12);
+    expect(newer).toBeCloseTo(1 / 62 + 1 / 61, 12);
+  });
+
+  it('a candidate with no relevance signal is ordered by recency and stays below relevant ones', () => {
+    const scorer = new RRFScorer();
+    const [old, recent, relevant] = scorer.scoreBatch(
+      [candidate({ position: 1 }), candidate({ position: 10 }), candidate({ semanticDistance: 0.9, position: 1 })],
+      ctx,
+    );
+    expect(old).toBe(0);
+    expect(recent).toBeCloseTo(0.25 / 61, 12);
+    expect(relevant).toBeGreaterThan(recent ?? 0);
   });
 });

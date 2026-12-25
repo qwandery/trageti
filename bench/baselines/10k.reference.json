@@ -23,64 +23,65 @@
   },
   "metrics": {
     "ingest": {
-      "assertionsPerSecond": 6667.8,
-      "seconds": 1.5
+      "assertionsPerSecond": 6179.2,
+      "seconds": 1.618
     },
     "index": {
-      "vectorsPerSecond": 5723.4,
-      "seconds": 1.747
+      "vectorsPerSecond": 5638.7,
+      "seconds": 1.773
     },
     "latencyMs": {
       "bm25": {
-        "p50": 1.393,
-        "p95": 1.581
+        "p50": 1.443,
+        "p95": 1.565
       },
       "vector": {
-        "p50": 11.211,
-        "p95": 15.282
+        "p50": 11.551,
+        "p95": 13.061
       },
       "hybrid": {
-        "p50": 11.38,
-        "p95": 12.306
+        "p50": 11.779,
+        "p95": 12.649
       },
       "hybridRerank": {
-        "p50": 11.707,
-        "p95": 12.297
+        "p50": 11.621,
+        "p95": 13.002
       },
       "trajectory": {
-        "p50": 12.03,
-        "p95": 12.438
+        "p50": 12.364,
+        "p95": 15.644
       }
     },
     "recallAt10": {
       "bm25": 1,
-      "vector": 0.428,
-      "hybrid": 0.488,
-      "trajectory": 0.488,
+      "vector": 1,
+      "hybrid": 0.974,
+      "trajectory": 0.974,
       "vectorVsCosineOracle": 1
     },
     "topicPrecisionAt10": {
       "bm25": 0.9,
-      "vector": 0.75,
-      "hybrid": 0.788,
-      "hybridRerank": 0.788,
-      "trajectory": 0.788
+      "vector": 0.782,
+      "hybrid": 0.832,
+      "hybridRerank": 0.832,
+      "trajectory": 0.832
     },
     "poolStabilityAt10": {
       "bm25": 1,
-      "vector": 0.726,
-      "hybrid": 0.758,
-      "hybridRerank": 0.758,
-      "trajectory": 0.758
+      "vector": 1,
+      "hybrid": 0.996,
+      "hybridRerank": 0.996,
+      "trajectory": 0.996
     },
     "reindex": {
-      "seconds": 0.322,
-      "vectorsPerSecond": 31046.6
+      "seconds": 0.308,
+      "vectorsPerSecond": 32421.1
     },
     "dbSizeBytes": 37154816
   },
   "options": {
     "candidatePoolSize": null,
-    "scorer": "default"
+    "scorer": "default",
+    "recencyBoost": null
   }
 }

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import Database from 'better-sqlite3';
 import * as sqliteVec from 'sqlite-vec';
-import { LinearScorer, TragetiStore } from '../../src/index.js';
+import { LinearScorer, RRFScorer, TragetiStore } from '../../src/index.js';
 import type { RetrievalQuery } from '../../src/index.js';
 
 /**
@@ -306,8 +306,14 @@ describe('candidatePoolSize', () => {
     const narrow = (await ranked(fast, { ...query, limit: 10 })).map(([id]) => id);
     const wide = (await ranked(fast, { ...query, limit: 10, candidatePoolSize: COUNT })).map(([id]) => id);
     expect(wide).toEqual(exhaustive);
-    // The default pool misses some of them on this clustered data: the reason the option exists.
-    expect(narrow).not.toEqual(exhaustive);
+    // The default scorer's scores do not depend on the pool, so the default
+    // pool already gives the exhaustive answer.
+    expect(narrow).toEqual(exhaustive);
+    // The rank-based recency mode, the default before 1.0, does not have that property.
+    const rankBased = { ...query, scorer: new RRFScorer({ recencyMode: 'position-rank' }) };
+    const rankExhaustive = (await ranked(fast, { ...rankBased, limit: COUNT })).slice(0, 10).map(([id]) => id);
+    const rankNarrow = (await ranked(fast, { ...rankBased, limit: 10 })).map(([id]) => id);
+    expect(rankNarrow).not.toEqual(rankExhaustive);
   });
 
   it('is forwarded by assembleContext and reported as invalid there too', async () => {

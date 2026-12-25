@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Benchmark runner (TRG-T4-002).
 //
-//   node bench/run.mjs --size 10k [--dimension 384] [--queries 50] [--pool N] [--scorer default|boost] [--skip-oracle] [--out results.json] [--keep-db]
+//   node bench/run.mjs --size 10k [--dimension 384] [--queries 50] [--pool N] [--scorer default|rank] [--boost N] [--skip-oracle] [--out results.json] [--keep-db]
 //
 // Builds a deterministic dataset in a temporary database using the built
 // package (run `npm run build` first) and records, per retrieval strategy:
@@ -42,9 +42,11 @@ function parseArgs(argv) {
     pool: value('--pool', null) === null ? null : Number(value('--pool', null)),
     out: value('--out', null),
     keepDb: argv.includes('--keep-db'),
-    // 'default' uses the library's default scorer; 'boost' uses RRFScorer's pool-invariant recency boost.
+    // 'default' uses the library's default scorer; 'rank' uses RRFScorer's rank-based recency (the default before 1.0).
     scorer: value('--scorer', 'default'),
     skipOracle: argv.includes('--skip-oracle'),
+    // recencyBoost for the default scorer; unset uses the library default.
+    boost: value('--boost', null) === null ? null : Number(value('--boost', null)),
   };
 }
 
@@ -124,7 +126,13 @@ async function main() {
   metrics.topicPrecisionAt10 = {};
   // Share of the top 10 that is unchanged when the candidate pool is four times larger.
   metrics.poolStabilityAt10 = {};
-  const experimental = options.scorer === 'boost' ? { scorer: new RRFScorer({ recencyMode: 'position-boost' }) } : {};
+  const scorerOptions =
+    options.scorer === 'rank'
+      ? { recencyMode: 'position-rank' }
+      : options.boost !== null
+        ? { recencyMode: 'position-boost', recencyBoost: options.boost }
+        : null;
+  const experimental = scorerOptions ? { scorer: new RRFScorer(scorerOptions) } : {};
   const defaultPool = TOP_K * 3;
   for (const [name, build] of Object.entries(strategies)) {
     const base = (q) => ({ namespace: NAMESPACE, temporalAnchor: anchor, ...experimental, ...build(q) });
@@ -223,7 +231,7 @@ async function main() {
     schema: 1,
     dataset: dataset.manifest(),
     environment: { node: process.version, platform: process.platform, arch: process.arch },
-    options: { candidatePoolSize: options.pool, scorer: options.scorer },
+    options: { candidatePoolSize: options.pool, scorer: options.scorer, recencyBoost: options.boost },
     counts: {
       assertions: stats.assertionCount,
       indexed: stats.indexedCount,

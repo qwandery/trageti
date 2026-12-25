@@ -7,17 +7,17 @@ export interface RRFScorerOptions {
   /**
    * How recency enters the score.
    *
-   * - `'position-rank'` (default) and `'anchor-distance'`: recency is a third
-   *   ranked list fused with equal weight. A candidate's recency rank depends
-   *   on which other candidates were fetched, so results change with the
-   *   candidate pool size.
-   * - `'position-boost'` and `'anchor-boost'`: recency is an absolute value
+   * - `'position-boost'` (default) and `'anchor-boost'`: recency is an absolute value
    *   in [0, 1] that multiplies relevance: `relevance * (1 + recencyBoost *
    *   recency)`. A candidate's score does not depend on the other candidates,
    *   so results are stable across pool sizes, and recency reorders relevant
    *   candidates without promoting irrelevant ones. `position-boost` measures
    *   recency by position within the namespace's range; `anchor-boost` by
    *   closeness to the query's temporal anchor.
+   * - `'position-rank'` (the default before 1.0) and `'anchor-distance'`:
+   *   recency is a third ranked list fused with equal weight. A candidate's
+   *   recency rank depends on which other candidates were fetched, so results
+   *   change with the candidate pool size.
    */
   recencyMode?: 'position-rank' | 'anchor-distance' | 'position-boost' | 'anchor-boost';
   /**
@@ -87,7 +87,7 @@ export class RRFScorer implements IRetrievalScorer {
   constructor(options: RRFScorerOptions = {}) {
     this.k = options.k ?? 60;
     this.includeRecency = options.includeRecency ?? true;
-    this.recencyMode = options.recencyMode ?? 'position-rank';
+    this.recencyMode = options.recencyMode ?? 'position-boost';
     this.recencyBoost = options.recencyBoost ?? 0.25;
     if (!Number.isFinite(this.recencyBoost) || this.recencyBoost < 0) {
       throw new RangeError('RRFScorer recencyBoost must be a finite number that is not negative');
@@ -108,7 +108,12 @@ export class RRFScorer implements IRetrievalScorer {
         if (semanticRank !== null) relevance += 1 / (this.k + semanticRank);
         if (bm25Rank !== null) relevance += 1 / (this.k + bm25Rank);
         if (!this.includeRecency) return relevance;
-        return relevance * (1 + this.recencyBoost * absoluteRecency(candidate, context, mode));
+        const recency = absoluteRecency(candidate, context, mode);
+        // A candidate with no relevance signal (a query with neither text nor
+        // an embedding) is ordered by recency alone. The value stays below any
+        // realistic relevance score, so it never outranks a relevant candidate.
+        if (relevance === 0) return (this.recencyBoost * recency) / (this.k + 1);
+        return relevance * (1 + this.recencyBoost * recency);
       });
     }
 

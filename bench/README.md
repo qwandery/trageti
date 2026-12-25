@@ -8,7 +8,7 @@ npm run bench -- --size 100k --out out.json # write them to a file
 npm run bench:check                         # run 10k and compare with the baseline
 ```
 
-Options: `--size 1k|10k|100k|1m`, `--dimension` (default 384), `--queries` (default 50), `--pool` (the `candidatePoolSize` for the measured queries; default is the library's `limit × 3`), `--out`, `--keep-db`.
+Options: `--size 1k|10k|100k|1m`, `--dimension` (default 384), `--queries` (default 50), `--pool` (the `candidatePoolSize` for the measured queries; default is the library's `limit × 3`), `--scorer default|rank`, `--boost`, `--skip-oracle`, `--out`, `--keep-db`.
 
 ## The dataset
 
@@ -35,20 +35,22 @@ Options: `--size 1k|10k|100k|1m`, `--dimension` (default 384), `--queries` (defa
 | `recallAt10.vectorVsCosineOracle` | 1.0 means the vector search finds the true nearest neighbours.                                                                                                      |
 | `recallAt10.<strategy>`           | Agreement with the same query scored over every assertion. Read it together with the scorer: see below.                                                             |
 
-**The default scorer's results depend on the pool size.** `RRFScorer` in its default mode fuses a recency rank that is relative to the candidates fetched. Measured at 10,000 assertions, 20 queries:
+**Why the default scorer applies recency as a boost.** Until 1.0 the default fused a recency rank that was relative to the candidates fetched (`recencyMode: 'position-rank'`). Measured at 10,000 assertions, 20 queries:
 
-| Scorer                    | Pool | On-topic (vector / hybrid) | Stable under 4× pool (vector / hybrid) |
-| ------------------------- | ---- | -------------------------- | -------------------------------------- |
-| Default (`position-rank`) | 30   | 0.73 / 0.76                | 0.72 / 0.77                            |
-| Default                   | 100  | 0.64 / 0.70                | 0.71 / 0.77                            |
-| Default                   | 1000 | 0.48 / 0.61                | 0.59 / 0.66                            |
-| `position-boost`          | 30   | 0.77 / 0.82                | 1.00 / 1.00                            |
-| `position-boost`          | 100  | 0.77 / 0.82                | 1.00 / 0.98                            |
-| `position-boost`          | 1000 | 0.77 / 0.83                | 1.00 / 0.99                            |
+| Recency mode               | Pool | On-topic (vector / hybrid) | Stable under 4× pool (vector / hybrid) |
+| -------------------------- | ---- | -------------------------- | -------------------------------------- |
+| `position-rank`            | 30   | 0.73 / 0.76                | 0.72 / 0.77                            |
+| `position-rank`            | 100  | 0.64 / 0.70                | 0.71 / 0.77                            |
+| `position-rank`            | 1000 | 0.48 / 0.61                | 0.59 / 0.66                            |
+| `position-boost` (default) | 30   | 0.77 / 0.82                | 1.00 / 1.00                            |
+| `position-boost` (default) | 100  | 0.77 / 0.82                | 1.00 / 0.98                            |
+| `position-boost` (default) | 1000 | 0.77 / 0.83                | 1.00 / 0.99                            |
 
-With the default mode, a larger pool makes results less relevant, because it admits recent but weakly relevant assertions that receive a top recency rank. For that scorer, "scoring every assertion" is not a better answer, so its `recallAt10` is not a quality measure. With a boost mode, scores do not depend on the pool, the smallest pool already gives the final answer, and `recallAt10` is 1.0 for vector and 0.97 or better for hybrid queries.
+With the rank mode, a larger pool makes results less relevant, because it admits recent but weakly relevant assertions that receive a top recency rank; "scoring every assertion" is not a better answer for that mode, so its `recallAt10` is not a quality measure. With the boost mode, scores do not depend on the pool, the smallest pool already gives the final answer, and `recallAt10` is 1.0 for vector and 0.97 for hybrid queries.
 
-Run either with `--scorer default|boost` and any `--pool`. `--skip-oracle` skips the exhaustive comparison, which dominates the run time.
+The default boost strength, 0.25, is the largest value measured that did not reduce relevance (50 queries, on-topic share for vector / hybrid): 0 gives 0.77 / 0.83; 0.1 gives 0.78 / 0.83; 0.25 gives 0.78 / 0.83; 0.5 gives 0.75 / 0.80; 1 gives 0.73 / 0.77.
+
+Run the earlier mode with `--scorer rank`, a different strength with `--boost N`, and any pool with `--pool N`. `--skip-oracle` skips the exhaustive comparison, which dominates the run time.
 
 ## Regression gate
 

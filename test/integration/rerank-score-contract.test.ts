@@ -1,3 +1,4 @@
+import { RRFScorer } from '../../src/defaults/scoring/RRFScorer.js';
 import { describe, expect, it } from 'vitest';
 import { ErrorCode, TragetiStore } from '../../src/index.js';
 import type { IRetrievalReranker, RetrievalQuery } from '../../src/domain/types.js';
@@ -112,11 +113,16 @@ describe('score contract after rerank (TRG-T1-009)', () => {
 
   it('reranker ties are ordered by the determinism tuple, not by first-stage position', async () => {
     const store = await seededStore({ rerank: (candidates) => candidates.map(() => 5) });
-    const { results } = await store.retrieve(query);
+    // Relevance only in the first stage, so its order (nearest first) is the
+    // reverse of the tuple order and the two cannot be confused.
+    const byRelevance = { ...query, scorer: new RRFScorer({ includeRecency: false }) };
+    const { results } = await store.retrieve(byRelevance);
     // On a full tie the tuple (validFrom DESC, createdAt ASC, id ASC) applies:
     // validFrom 3, 2, 1. The first stage orders these differently.
     const tupleOrder = ['a-far', 'a-mid', 'a-near'];
-    expect((await firstStageBaseline()).ids).not.toEqual(tupleOrder);
+    const plain = await seededStore();
+    expect((await plain.retrieve(byRelevance)).results.map((r) => r.id)).toEqual(['a-near', 'a-mid', 'a-far']);
+    await plain.close();
     expect(results.map((r) => r.id)).toEqual(tupleOrder);
     await store.close();
   });

@@ -13,24 +13,24 @@
   "metrics": {
     "recallAt10": {
       "bm25": 1,
-      "vector": 0.428,
-      "hybrid": 0.488,
-      "trajectory": 0.488,
+      "vector": 1,
+      "hybrid": 0.974,
+      "trajectory": 0.974,
       "vectorVsCosineOracle": 1
     },
     "topicPrecisionAt10": {
       "bm25": 0.9,
-      "vector": 0.75,
-      "hybrid": 0.788,
-      "hybridRerank": 0.788,
-      "trajectory": 0.788
+      "vector": 0.782,
+      "hybrid": 0.832,
+      "hybridRerank": 0.832,
+      "trajectory": 0.832
     },
     "poolStabilityAt10": {
       "bm25": 1,
-      "vector": 0.726,
-      "hybrid": 0.758,
-      "hybridRerank": 0.758,
-      "trajectory": 0.758
+      "vector": 1,
+      "hybrid": 0.996,
+      "hybridRerank": 0.996,
+      "trajectory": 0.996
     },
     "dbSizeBytes": 37154816
   }
