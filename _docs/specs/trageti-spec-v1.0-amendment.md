@@ -322,23 +322,23 @@ New questions raised by the 1.0 planning and tracked, not resolved here: relevan
 
 Accepted by the owner on 2026-12-25 with the instruction to apply each item as it is built. "Implemented" means the behaviour is in the code with tests, and the item is contract. Evidence is in `_docs/reviews/trageti-v1.0-findings-closure.md` and the verification matrix.
 
-| Item             | Status on 2026-12-25 | Notes                                                                                                             |
-| ---------------- | -------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| A-01, A-02, A-04 | Implemented          | Phase T1.                                                                                                         |
-| A-03             | Pending              | Missing-origin traversal results.                                                                                 |
-| A-05, A-06       | Implemented          | Decision D-01.                                                                                                    |
-| A-07             | Implemented          | Reranker deadline and failure mode.                                                                               |
-| A-08             | Implemented          | `explain()` parity.                                                                                               |
-| A-09, A-10       | Implemented          | `idPolicy`, `crossNamespaceLinks`.                                                                                |
-| A-11             | Implemented          | Decision D-12. Built as a top-level `existsIn` field; see the item.                                               |
-| A-12             | Implemented          | `where` filters and `extensions` on assertion write.                                                              |
-| A-13, A-14       | Implemented          | `_docs/adr/0002-multi-process-write-coordination.md`.                                                             |
-| A-15             | Implemented          | `_docs/guides/sqlcipher-profile.md`; `requireHostHandle` (D-11); host-opened connections are not prepared (D-16). |
-| A-16             | Implemented          | `_docs/adr/0001-embedding-adapter-packaging.md`.                                                                  |
-| A-17             | Pending              | Node `>=22` floor; phase T3.                                                                                      |
-| A-18             | Partly implemented   | Contract snapshot and log-sensitivity canary are in place. The API report is pending.                             |
-| A-19             | Accepted             | Governance; applies at T4 and T5. Beta after T2 and RC at T5 (D-15).                                              |
-| A-20             | Implemented          | Decisions D-09 and D-10.                                                                                          |
+| Item             | Status on 2026-12-25 | Notes                                                                                                                                                                                           |
+| ---------------- | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A-01, A-02, A-04 | Implemented          | Phase T1.                                                                                                                                                                                       |
+| A-03             | Implemented          | Missing-origin traversal results. The behaviour already held; `test/integration/graph-traversal.test.ts` now pins it for a missing origin, a missing target and an origin in another namespace. |
+| A-05, A-06       | Implemented          | Decision D-01.                                                                                                                                                                                  |
+| A-07             | Implemented          | Reranker deadline and failure mode.                                                                                                                                                             |
+| A-08             | Implemented          | `explain()` parity.                                                                                                                                                                             |
+| A-09, A-10       | Implemented          | `idPolicy`, `crossNamespaceLinks`.                                                                                                                                                              |
+| A-11             | Implemented          | Decision D-12. Built as a top-level `existsIn` field; see the item.                                                                                                                             |
+| A-12             | Implemented          | `where` filters and `extensions` on assertion write.                                                                                                                                            |
+| A-13, A-14       | Implemented          | `_docs/adr/0002-multi-process-write-coordination.md`.                                                                                                                                           |
+| A-15             | Implemented          | `_docs/guides/sqlcipher-profile.md`; `requireHostHandle` (D-11); host-opened connections are not prepared (D-16).                                                                               |
+| A-16             | Implemented          | `_docs/adr/0001-embedding-adapter-packaging.md`.                                                                                                                                                |
+| A-17             | Implemented          | `engines.node >=22.0.0`, build target `node22` (`test/unit/platform-guards.test.ts`).                                                                                                           |
+| A-18             | Implemented          | Contract snapshot, log-sensitivity canary and the checked-in API report (`etc/trageti.api.md`, `npm run api:check`).                                                                            |
+| A-19             | Accepted             | Governance; applies at T4 and T5. Beta after T2 and RC at T5 (D-15).                                                                                                                            |
+| A-20             | Implemented          | Decisions D-09 and D-10.                                                                                                                                                                        |
 
 ## Change log
 

@@ -504,3 +504,52 @@ describe('link temporal consistency (TRG-T1-001, TRG-T1-003..005)', () => {
     await store.close();
   });
 });
+
+describe('graph traversal from a missing origin (amendment A-03)', () => {
+  let store: TragetiStore;
+
+  beforeEach(async () => {
+    store = new TragetiStore(openTestDb(), { namespace: NS, embeddingDimension: DIM });
+    await store.init();
+    await loadScenario(store, NS);
+  });
+
+  it('getConnected returns [] and does not throw when the origin does not exist', async () => {
+    const connected = await store.getConnected({
+      namespace: NS,
+      fromAssertionId: 'no-such-assertion',
+      maxDepth: 3,
+      temporalAnchor: 10,
+    });
+    expect(connected).toEqual([]);
+  });
+
+  it('getConnected returns [] when the origin exists only in another namespace', async () => {
+    await store.initNamespace('other-ns', { embeddingDimension: DIM });
+    const connected = await store.getConnected({
+      namespace: 'other-ns',
+      fromAssertionId: 'a-1',
+      maxDepth: 3,
+      temporalAnchor: 10,
+    });
+    expect(connected).toEqual([]);
+  });
+
+  it('findPath returns null and does not throw when the origin or the target does not exist', async () => {
+    const base = { namespace: NS, maxDepth: 3, temporalAnchor: 10 };
+    expect(await store.findPath({ ...base, fromAssertionId: 'no-such-assertion', toAssertionId: 'a-2' })).toBeNull();
+    expect(await store.findPath({ ...base, fromAssertionId: 'a-1', toAssertionId: 'no-such-assertion' })).toBeNull();
+  });
+
+  it('findPath returns null when the origin exists only in another namespace', async () => {
+    await store.initNamespace('other-ns', { embeddingDimension: DIM });
+    const path = await store.findPath({
+      namespace: 'other-ns',
+      fromAssertionId: 'a-1',
+      toAssertionId: 'a-2',
+      maxDepth: 3,
+      temporalAnchor: 10,
+    });
+    expect(path).toBeNull();
+  });
+});
