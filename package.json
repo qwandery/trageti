@@ -9,6 +9,9 @@
     "node": ">=18.0.0"
   },
   "sideEffects": false,
+  "workspaces": [
+    "packages/*"
+  ],
   "publishConfig": {
     "tag": "alpha"
   },
@@ -48,8 +51,13 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check:release": "node scripts/check-release-metadata.mjs",
+    "packages:build": "npm run build --workspaces --if-present",
+    "packages:typecheck": "npm run typecheck --workspaces --if-present",
+    "packages:lint": "npm run lint --workspaces --if-present",
+    "packages:test": "npm run test:coverage --workspaces --if-present",
+    "packages:verify": "npm run packages:build && npm run packages:typecheck && npm run packages:lint && npm run packages:test",
     "release": "changeset publish",
-    "prepublishOnly": "npm run check:release && npm run lint && npm run typecheck && npm run test:coverage && npm run build && npm run test:e2e"
+    "prepublishOnly": "npm run check:release && npm run lint && npm run typecheck && npm run test:coverage && npm run build && npm run test:e2e && npm run packages:verify"
   },
   "peerDependencies": {
     "better-sqlite3": ">=9.0.0",

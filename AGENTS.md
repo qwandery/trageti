@@ -2,7 +2,7 @@
 
 Guidance for AI agents working in this repository. `CLAUDE.md` imports this file (`@AGENTS.md`); this file is the canonical source. Nested `AGENTS.md` files supplement this one and cannot weaken it. Put detailed documentation under `_docs/`.
 
-`trageti` is a TypeScript library for temporally-aware retrieval-augmented generation over SQLite. It stores episodic assertions with explicit validity windows. It retrieves them by temporal position alongside semantic (vector) and full-text (BM25) similarity. It is a single-package npm library published under the MIT licence. The entry point is `src/index.ts` and the public facade is `TragetiStore` (`src/store/TragetiStore.ts`).
+`trageti` is a TypeScript library for temporally-aware retrieval-augmented generation over SQLite. It stores episodic assertions with explicit validity windows. It retrieves them by temporal position alongside semantic (vector) and full-text (BM25) similarity. The core library is the npm package at the repository root, published under the MIT licence. Its entry point is `src/index.ts` and its public facade is `TragetiStore` (`src/store/TragetiStore.ts`). First-party companion packages, such as embedding adapters, live under `packages/` as npm workspaces (`_docs/adr/0001-embedding-adapter-packaging.md`). The core never imports them, and they never import the core at runtime.
 
 ## Sources of truth
 
@@ -23,14 +23,15 @@ Guidance for AI agents working in this repository. `CLAUDE.md` imports this file
 
 ## Project structure
 
-| Path                                                               | Contents                                                                                                                                              |
-| ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/`                                                             | Library source: `TragetiStore`, retrieval engine, schema migrations (`src/db/migrations/`), errors (`src/errors/`), logger (`src/internal/logger.ts`) |
-| `test/`                                                            | `unit/`, `integration/` (real `better-sqlite3` and `sqlite-vec`) and `e2e/`                                                                           |
-| `demos/`                                                           | Demo applications (see the demos spec)                                                                                                                |
-| `_docs/specs/`                                                     | Specifications; the index is `README.md`                                                                                                              |
-| `_docs/plans/`, `_docs/reviews/`, `_docs/proposals/`, `_docs/dev/` | Roadmap, code reviews, proposals, engineer guide                                                                                                      |
-| `.changeset/`                                                      | Changesets release management                                                                                                                         |
+| Path                                                               | Contents                                                                                                                                                                       |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `src/`                                                             | Library source: `TragetiStore`, retrieval engine, schema migrations (`src/db/migrations/`), errors (`src/errors/`), logger (`src/internal/logger.ts`)                          |
+| `test/`                                                            | `unit/`, `integration/` (real `better-sqlite3` and `sqlite-vec`) and `e2e/`                                                                                                    |
+| `packages/`                                                        | Companion packages (npm workspaces), each with its own build, tests and coverage gate. `packages/trageti-embed-openai-compatible/` is the OpenAI-compatible embedding adapter. |
+| `demos/`                                                           | Demo applications (see the demos spec)                                                                                                                                         |
+| `_docs/specs/`                                                     | Specifications; the index is `README.md`                                                                                                                                       |
+| `_docs/plans/`, `_docs/reviews/`, `_docs/proposals/`, `_docs/dev/` | Roadmap, code reviews, proposals, engineer guide                                                                                                                               |
+| `.changeset/`                                                      | Changesets release management                                                                                                                                                  |
 
 - **Adapt, do not duplicate.** Search the repository before adding a system, service or persistence path. Extend the existing seam so that each role has one authoritative implementation.
 - **Follow the patterns already present**: naming, layering, error handling and test style.
@@ -49,7 +50,9 @@ Guidance for AI agents working in this repository. `CLAUDE.md` imports this file
 - Typecheck: `npm run typecheck` (library, tests and demos)
 - Tests: `npm test`; unit `npm run test:unit`; integration `npm run test:integration`; e2e `npm run test:e2e`; one file `npx vitest run path/to/file.test.ts`
 - Coverage: `npm run test:coverage`
-- Full gate (as run by `prepublishOnly`): `npm run lint && npm run typecheck && npm run test:coverage && npm run build && npm run test:e2e`
+- Companion packages: `npm run packages:verify` (build, typecheck, lint and coverage for every workspace). One step: `npm run packages:test` and the like. One package: `npm run <script> -w packages/<name>`.
+- Release metadata: `npm run check:release`
+- Full gate (as run by `prepublishOnly`): `npm run check:release && npm run lint && npm run typecheck && npm run test:coverage && npm run build && npm run test:e2e && npm run packages:verify`
 
 ## Engineering standards
 

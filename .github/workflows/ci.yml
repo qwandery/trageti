@@ -54,3 +54,8 @@ jobs:
       - name: E2E package tests
         if: matrix.node-version == '20.x'
         run: npm run test:e2e
+
+      # Companion packages declare engines.node >=22 (owner decision D-05).
+      - name: Companion packages (build, typecheck, lint, coverage)
+        if: matrix.node-version == '22.x'
+        run: npm run packages:verify

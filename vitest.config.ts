@@ -11,7 +11,9 @@ export default defineConfig({
     globals: false,
     // Agent tooling keeps git worktrees (full copies of the repository) under
     // .claude/. Their test files must not run as part of this checkout.
-    exclude: [...configDefaults.exclude, '.claude/**'],
+    // Workspace packages under packages/ run their own suites with their own
+    // configuration and coverage thresholds (npm run packages:test).
+    exclude: [...configDefaults.exclude, '.claude/**', 'packages/**'],
     pool: 'forks',
     poolOptions: {
       forks: {

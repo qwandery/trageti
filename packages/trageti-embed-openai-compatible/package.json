@@ -1,6 +1,6 @@
 {
   "name": "trageti-embed-openai-compatible",
-  "version": "0.1.0-alpha.0",
+  "version": "0.0.0",
   "description": "OpenAI-compatible /v1/embeddings adapter for trageti. Loopback-only by default, zero runtime dependencies, no content in errors.",
   "type": "module",
   "license": "MIT",

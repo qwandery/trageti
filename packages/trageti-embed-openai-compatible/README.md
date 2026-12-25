@@ -7,7 +7,7 @@ similar. Zero runtime dependencies; it uses the global `fetch` (Node 22+).
 It is designed for local, privacy-sensitive use. It refuses to send text to any non-loopback host unless you list
 that host explicitly, and its errors never contain your text, the vectors, the response body or your API key.
 
-Status: alpha (`0.1.0-alpha.0`). The package does not import `trageti` at runtime; it declares its own minimal
+Status: alpha. The package does not import `trageti` at runtime; it declares its own minimal
 structural types and satisfies the `EmbeddingProvider` interface structurally.
 
 ## Install
@@ -21,7 +21,6 @@ npm install trageti-embed-openai-compatible
 ## Usage
 
 ```ts
-import Database from 'better-sqlite3';
 import { TragetiStore } from 'trageti';
 import { OpenAICompatibleEmbeddingProvider } from 'trageti-embed-openai-compatible';
 
@@ -32,11 +31,16 @@ const embeddingProvider = new OpenAICompatibleEmbeddingProvider({
   prefixes: { query: 'search_query: ', assertion: 'search_document: ' },
 });
 
-const store = new TragetiStore({ db: new Database('app.db'), embeddingProvider });
+const store = await TragetiStore.create({
+  database: 'app.db',
+  namespace: 'my-namespace',
+  embeddingDimension: 768, // must equal the provider's `dimension`
+  embeddingProvider,
+});
 ```
 
-Consult the trageti README for the exact `TragetiStore` constructor options in your installed version; the adapter
-is passed as the `embeddingProvider`.
+The store then derives embeddings through the provider when it indexes assertions and when a retrieval supplies
+`queryText` without a `queryEmbedding`.
 
 ### Local llama.cpp example
 

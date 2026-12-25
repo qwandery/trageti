@@ -2,7 +2,8 @@
   "mode": "pre",
   "tag": "alpha",
   "initialVersions": {
-    "trageti": "0.4.1"
+    "trageti": "0.4.1",
+    "trageti-embed-openai-compatible": "0.0.0"
   },
   "changesets": ["alpha-one-release", "alpha-two-release"]
 }

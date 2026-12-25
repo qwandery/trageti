@@ -427,6 +427,14 @@ const store = await TragetiStore.create({
 });
 ```
 
+For real embeddings from a local model server, use the companion package
+[`trageti-embed-openai-compatible`](packages/trageti-embed-openai-compatible/README.md).
+It implements `EmbeddingProvider` against any server that exposes
+`POST /v1/embeddings` in the OpenAI wire format, such as llama.cpp
+`llama-server --embedding`. It accepts loopback hosts only unless a host is
+explicitly allow-listed, and its errors never contain text, vectors or
+credentials. The core package itself performs no network I/O.
+
 ## Context assembly
 
 `assembleContext` runs `retrieve` and formats the results for a prompt:
