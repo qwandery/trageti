@@ -43,6 +43,7 @@
     "test:unit": "vitest run test/unit --passWithNoTests",
     "test:integration": "vitest run test/integration --passWithNoTests",
     "test:e2e": "vitest run test/e2e --passWithNoTests",
+    "test:sqlcipher": "TRAGETI_TEST_DRIVER=sqlcipher vitest run test/unit test/integration test/e2e --poolOptions.forks.singleFork=false --passWithNoTests",
     "test:watch": "vitest",
     "test:coverage": "vitest run test/unit test/integration --coverage --passWithNoTests",
     "trageti-demo": "tsx demos/trageti-demo.ts",

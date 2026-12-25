@@ -59,3 +59,27 @@ jobs:
       - name: Companion packages (build, typecheck, lint, coverage)
         if: matrix.node-version == '22.x'
         run: npm run packages:verify
+
+  # SQLCipher compatibility (TRG-T2-021): the unit, integration and e2e suites run on a
+  # keyed database opened by better-sqlite3-multiple-ciphers through the openTestDb driver switch.
+  sqlcipher:
+    name: SQLCipher
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Use Node.js 22.x
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Suites on the SQLCipher-keyed driver
+        run: npm run test:sqlcipher
