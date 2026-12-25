@@ -33,7 +33,7 @@ const CANARY = {
 const CANARY_TEXTS: readonly string[] = Object.values(CANARY);
 
 /** Distinctive vector components. Their digit runs are searched for in every logged number or string. */
-const CANARY_VECTOR: readonly number[] = [0.8123457, 0.2718281, 0.5772156, 0.4142135];
+const CANARY_VECTOR: number[] = [0.8123457, 0.2718281, 0.5772156, 0.4142135];
 const CANARY_DIGITS: readonly string[] = ['812345', '271828', '577215', '414213'];
 const CANARY_FLOATS: ReadonlySet<number> = new Set(CANARY_VECTOR.map((v) => Math.fround(v)));
 
@@ -341,7 +341,7 @@ async function runScenario(): Promise<void> {
     }),
   );
   await ok('explain', () =>
-    store.explain({ namespace: NS, queryText: `${CANARY.query}`, queryEmbedding: CANARY_VECTOR, temporalAnchor: 6 }),
+    store.explain({ namespace: NS, queryText: CANARY.query, queryEmbedding: CANARY_VECTOR, temporalAnchor: 6 }),
   );
   await ok('assembleContext', () =>
     store.assembleContext({
