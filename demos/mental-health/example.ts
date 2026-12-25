@@ -33,7 +33,7 @@ import type { LogFields, Logger, RetrievalQuery, SchemaExtensions } from 'traget
 import { OpenAICompatibleEmbeddingProvider } from 'trageti-embed-openai-compatible';
 
 const require = createRequire(import.meta.url);
-const DIMENSION = 16;
+export const DIMENSION = 16;
 
 // ─── 1. A local embedding server ─────────────────────────────────────────────
 // Stand-in for a local model server such as llama.cpp `llama-server
@@ -126,7 +126,7 @@ export interface CapturedLog {
   fields: LogFields | undefined;
 }
 
-function capturingLogger(sink: CapturedLog[]): Logger {
+export function capturingLogger(sink: CapturedLog[]): Logger {
   const at =
     (level: string) =>
     (code: string, fields?: LogFields): void => {
