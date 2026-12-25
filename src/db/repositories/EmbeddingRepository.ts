@@ -41,7 +41,11 @@ export class EmbeddingRepository {
   listOrphanStagingTables(referencedTables: ReadonlySet<string>): string[] {
     const rows = this.db
       .prepare<[], { name: string }>(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'trageti_embeddings_%_staging_%'",
+        // Virtual tables only. A vec0 table owns shadow tables whose names
+        // extend its own (`<table>_chunks`, `<table>_rowids`, ...). They match
+        // the LIKE pattern too, but SQLite drops them with their owner.
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'trageti_embeddings_%_staging_%' " +
+          "AND sql LIKE 'CREATE VIRTUAL TABLE%'",
       )
       .all();
     return rows.map((row) => row.name).filter((name) => !referencedTables.has(name));

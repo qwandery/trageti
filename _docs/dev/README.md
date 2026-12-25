@@ -1,6 +1,6 @@
 ﻿# Developer Guide
 
-This guide is for engineers working **on** trageti — extending the library, fixing bugs, writing tests, cutting releases. For consumer-facing API documentation, see the top-level [README](../../README.md). For the behavioural contract, see [`_docs/specs/trageti-spec-v0.3.md`](../specs/trageti-spec-v0.3.md).
+This guide is for engineers working **on** trageti — extending the library, fixing bugs, writing tests, cutting releases. For consumer-facing API documentation, see the top-level [README](../../README.md). For the behavioural contract, see the specification index at [`_docs/specs/README.md`](../specs/README.md). It names the active contract, the precedence rule and the verification matrix.
 
 ---
 
@@ -99,7 +99,7 @@ trageti/
 │   ├── helpers/openTestDb.ts   :memory: + sqliteVec.load + WAL + FK
 │   └── fixtures/scenario.ts    Reusable domain-neutral scenario graph
 ├── _docs/dev/                  This file
-├── _docs/specs/                trageti-spec-v0.3.md (current) + v0.1/v0.2 (historical)
+├── _docs/specs/                README.md (index naming the active contract) + drafts and historical specs
 ├── .changeset/                 Changeset config (see Versioning)
 ├── .github/workflows/          ci.yml + publish.yml
 ├── dist/                       Build output (gitignored)
@@ -466,7 +466,7 @@ The `package.json#exports` map puts the `"types"` condition **first** within eac
 2. Add domain types to `src/domain/types.ts` for new option/result shapes.
 3. Re-export new types from `src/index.ts`.
 4. Write integration tests — happy path + at least one typed-error case.
-5. Update [`_docs/specs/trageti-spec-v0.3.md`](../specs/trageti-spec-v0.3.md) if you change a contract, and the consumer README.
+5. If you change a contract, update the active contract named in [`_docs/specs/README.md`](../specs/README.md), its verification matrix and the consumer README. `test/unit/contract-docs.test.ts` fails if a new error code, log code or metric name has no matrix row.
 
 ### Adding a contract / extension point
 
@@ -696,7 +696,7 @@ trageti assumes one writer at a time. WAL gives concurrent readers + one writer;
 
 ## Where to look next
 
-- [`_docs/specs/trageti-spec-v0.3-rev2.md`](../specs/trageti-spec-v0.3-rev2.md) - historical v0.3 rev2 contract context. v0.1 / v0.2 / earlier v0.3 specs are retained alongside it for history only.
+- [`_docs/specs/README.md`](../specs/README.md) - the specification index: active contract, drafts awaiting acceptance, and historical specs kept for history only.
 - `src/store/TragetiStore.ts` — the entry point. Read top-to-bottom for the orchestration; `enforceStructuralInvariants` is where citation + predecessor checks live.
 - `src/pipeline/retrieve.ts` — the most algorithmically dense file. Step 0 is query routing; Step 7 is trajectory expansion.
 - `src/db/migrations/runner.ts` - baseline schema bootstrap and schema-version recording.
