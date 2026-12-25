@@ -3,7 +3,7 @@ id: TRG-REV-CLOSURE
 title: trageti 1.0 Findings Closure Record
 status: draft
 owner: trageti maintainers
-version: 0.1.0
+version: 0.2.0
 last-reviewed: 2026-12-25
 supersedes: []
 ---
@@ -65,6 +65,35 @@ Commits are on branch `claude/delve-trageti-cairn-roadmap-a9rnou`.
 | Done                                               | TRG-T1-015         | Each fix has a regression test. The link, lock and origin tests were run against the previous source and failed there (9 of 9). Coverage: 96.02 statements, 88.43 branches, 98.69 functions, 96.02 lines (gate 95/85/95/95). |
 | Done                                               | TRG-T1-016         | This record.                                                                                                                                                                                                                 |
 
+## 2a. Phase T2 status (2026-12-25)
+
+| Status                    | Requirement                                     | Evidence                                                                                                                                                              |
+| ------------------------- | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Done                      | TRG-T2-001 to -004                              | Commit `cdbb710` (phase T1); `test/integration/rerank-score-contract.test.ts`.                                                                                        |
+| Done                      | TRG-T2-005, -006                                | Commit `6e962c9`; `test/integration/rerank-timeout-fallback.test.ts`.                                                                                                 |
+| Done                      | TRG-T2-007, -008, -020 and decision D-11        | Commit `d903e1f`; `test/integration/tenant-isolation-policies.test.ts`.                                                                                               |
+| Done                      | TRG-T2-009, -035, -036 and decisions D-09, D-10 | Commit `4babb57`; `test/integration/erasure-residue.test.ts` (byte scan of the database file and its WAL).                                                            |
+| Done                      | TRG-T2-010, -011, -012 and decision D-12        | Commit `4f41845`; `test/integration/extension-filters.test.ts`.                                                                                                       |
+| Done                      | TRG-T2-013 to -017                              | Commit `56e9aba`; `write-transactions`, `operation-lock-heartbeat` and `multi-process` test files; `_docs/adr/0002-multi-process-write-coordination.md`.              |
+| In progress               | TRG-T2-018, -019, -021, -022                    | SQLCipher profile, lazy driver loading and the keyed-database test job.                                                                                               |
+| Done                      | TRG-T2-023                                      | Commit `affba19`; `test/integration/host-runner-coexistence.test.ts`.                                                                                                 |
+| Done                      | TRG-T2-024 to -027                              | Commits `1b39e3d`, `53f9fc2`, `3e6e46c`; `packages/trageti-embed-openai-compatible` (125 tests).                                                                      |
+| Done                      | TRG-T2-028                                      | Commit `86fbaa9`; `_docs/adr/0001-embedding-adapter-packaging.md`.                                                                                                    |
+| Done                      | TRG-T2-029                                      | Commit `9f06781`; `test/unit/contract-snapshot.test.ts`. The changeset requirement for additions is stated in the failure message and is not yet enforced by CI.      |
+| Done                      | TRG-T2-030                                      | Commit `f64eb23`; `test/integration/log-sensitivity.test.ts`. No leak found. The spec text that classifies namespace names as identifiers applies with the amendment. |
+| Not started               | TRG-T2-031                                      | `api-extractor` report and release tags.                                                                                                                              |
+| Partly done               | TRG-T2-032                                      | Commit `16bc5fe`; `test/unit/dependency-guard.test.ts`. The separate licence CI job is not added.                                                                     |
+| **Waiting for the owner** | TRG-T2-033                                      | The 1.0 amendment draft needs acceptance before it is applied to the spec.                                                                                            |
+| Done                      | TRG-T2-034                                      | Commit `1be6f34`; `test/integration/migration-upgrade-fixtures.test.ts`.                                                                                              |
+
+### Found during T2
+
+| Finding                                                                                                                                                                                                            | Disposition | Evidence                                                                  |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------- | ------------------------------------------------------------------------- |
+| Re-embedding an already indexed assertion failed with a raw `UNIQUE constraint` error (`indexAssertion`, `indexBatch`, in-place reindex), because vec0 tables do not honour `INSERT OR REPLACE`.                   | **Closed**  | Commit `13cbdd1`; `test/integration/reindex-existing-embeddings.test.ts`. |
+| `TragetiStore.create()` applies `journal_mode`, `busy_timeout` and `temp_store` to a handle the host opened, and loads `sqlite-vec` into it. A host that manages its own connection settings has them overwritten. | Open        | To be decided with the SQLCipher profile (TRG-T2-018).                    |
+| A constraint failure on an assertion write that was not a duplicate ID was reported as "already exists".                                                                                                           | **Closed**  | Commit `4f41845`.                                                         |
+
 ## 3. Registry state (TRG-T0-006)
 
 Recorded on 2026-12-25 with `npm view trageti dist-tags versions --json`:
@@ -87,6 +116,7 @@ Either one changes the public registry or the public README, so the owner decide
 
 ## Change log
 
-| Version | Date       | Change                                 |
-| ------- | ---------- | -------------------------------------- |
-| 0.1.0   | 2026-12-25 | Initial record after phases T0 and T1. |
+| Version | Date       | Change                                                     |
+| ------- | ---------- | ---------------------------------------------------------- |
+| 0.1.0   | 2026-12-25 | Initial record after phases T0 and T1.                     |
+| 0.2.0   | 2026-12-25 | Added the phase T2 status and the findings made during T2. |
