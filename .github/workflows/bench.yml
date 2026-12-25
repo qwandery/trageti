@@ -1,0 +1,65 @@
+name: Benchmarks
+
+# 10k on every pull request, 100k nightly, 1M weekly. All sizes run on the same
+# runner class so results are comparable with each other.
+on:
+  pull_request:
+    branches: [develop, main]
+  schedule:
+    - cron: '23 2 * * *' # nightly: 100k
+    - cron: '47 3 * * 0' # weekly: 1M
+  workflow_dispatch:
+    inputs:
+      size:
+        description: Dataset size
+        type: choice
+        options: [10k, 100k, 1m]
+        default: 10k
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bench-${{ github.ref }}-${{ github.event.schedule || github.event.inputs.size || 'pr' }}
+  cancel-in-progress: true
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+
+      - name: Choose the dataset size
+        id: size
+        run: |
+          case "${{ github.event_name }}:${{ github.event.schedule }}" in
+            "schedule:23 2 * * *") size=100k ;;
+            "schedule:47 3 * * 0") size=1m ;;
+            *) size="${{ github.event.inputs.size || '10k' }}" ;;
+          esac
+          echo "size=$size" >> "$GITHUB_OUTPUT"
+
+      - name: Run the benchmark
+        run: node bench/run.mjs --size ${{ steps.size.outputs.size }} --out bench-results-${{ steps.size.outputs.size }}.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bench-results-${{ steps.size.outputs.size }}
+          path: bench-results-${{ steps.size.outputs.size }}.json
+
+      # A size without a checked-in baseline is reported, not silently passed.
+      - name: Compare with the baseline
+        run: |
+          baseline="bench/baselines/${{ steps.size.outputs.size }}.json"
+          if [ ! -f "$baseline" ]; then
+            echo "::warning::No baseline for ${{ steps.size.outputs.size }}; results were uploaded but not compared."
+            exit 0
+          fi
+          node bench/compare.mjs "$baseline" "bench-results-${{ steps.size.outputs.size }}.json"

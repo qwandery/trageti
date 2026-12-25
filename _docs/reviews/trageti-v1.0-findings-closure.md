@@ -3,7 +3,7 @@ id: TRG-REV-CLOSURE
 title: trageti 1.0 Findings Closure Record
 status: draft
 owner: trageti maintainers
-version: 0.4.0
+version: 0.5.0
 last-reviewed: 2026-12-25
 supersedes: []
 ---
@@ -117,6 +117,23 @@ Commits are on branch `claude/delve-trageti-cairn-roadmap-a9rnou`.
 | Written, not run                           | TRG-T3-016       | `publish.yml` declares `id-token: write`. Provenance can only be verified on a real pre-release.                                                                                                 |
 | Done                                       | TRG-T3-017       | `SECURITY.md`.                                                                                                                                                                                   |
 
+## 2c. Phase T4 status (2026-12-25)
+
+| Status                                   | Requirement                  | Evidence                                                                                                                                                                                                          |
+| ---------------------------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Done for 1k and 10k; 100k and 1M not run | TRG-T4-001, -002             | `bench/` (`lib/dataset.mjs`, `run.mjs`); `test/unit/bench-harness.test.ts`; `bench/baselines/10k.reference.json`.                                                                                                 |
+| Written, not run                         | TRG-T4-003                   | `.github/workflows/bench.yml`.                                                                                                                                                                                    |
+| Done                                     | TRG-T4-004                   | `bench/lib/compare.mjs`, `bench/compare.mjs`, dated waivers; synthetic regression tests. The 10k baseline tracks recall and size only until timing targets are ratified.                                          |
+| Open (owner)                             | TRG-T4-005                   | First measurements are in `bench/README.md`, with two points for the maintainers: vector search is a full scan, and the `limit × 3` candidate pool gives low agreement with exhaustive scoring on clustered data. |
+| Open                                     | TRG-T4-006, -007, -008, -009 | Docs site, generated API reference, executed quickstart. Demos are type-checked and tested; docs code blocks are not executed.                                                                                    |
+| Done; counsel wording open               | TRG-T4-010                   | `demos/mental-health/`.                                                                                                                                                                                           |
+| Open                                     | TRG-T4-011, -012             | Legal and medical worked examples.                                                                                                                                                                                |
+| Open (counsel)                           | TRG-T4-013                   |                                                                                                                                                                                                                   |
+| Done                                     | TRG-T4-014                   | `demos/feature-tour/`; BL-08 fixed in `demos/shared/synthesis.ts`.                                                                                                                                                |
+| Open (owner)                             | TRG-T4-015, -016, -017       | Adoption programme, case studies, governance files.                                                                                                                                                               |
+
+A defect found by the benchmark was fixed in this phase: keyword retrieval scanned every assertion in the namespace (`test/integration/bm25-query-plan.test.ts`).
+
 ## 3. Registry state (TRG-T0-006)
 
 Recorded on 2026-12-25 with `npm view trageti dist-tags versions --json`:
@@ -140,3 +157,4 @@ Recorded on 2026-12-25 with `npm view trageti dist-tags versions --json`:
 | 0.2.0   | 2026-12-25 | Added the phase T2 status and the findings made during T2.                         |
 | 0.3.0   | 2026-12-25 | SQLCipher batch done; addendum and amendment accepted; host-handle finding closed. |
 | 0.4.0   | 2026-12-25 | Added the phase T3 status. TRG-T2-031 done.                                        |
+| 0.5.0   | 2026-12-25 | Added the phase T4 status.                                                         |

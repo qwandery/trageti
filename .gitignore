@@ -153,3 +153,4 @@ vite.config.ts.timestamp-*
 .npmrc
 /*.db
 /demos/.local/
+bench-results*.json

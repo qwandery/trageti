@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "note": "Tracked metrics for the 10k dataset. Only platform-independent metrics are tracked until the maintainers ratify timing targets from runs on the fixed CI runner class (TRG-T4-005). Add latency and throughput metrics here once ratified.",
+  "dataset": {
+    "size": 10000,
+    "dimension": 384,
+    "seed": 20261225,
+    "episodeCount": 500,
+    "assertionsPerEpisode": 20,
+    "topics": 64,
+    "fingerprint": "c15be1e4dea445b953649de92f38477289f3699c316428bd7078e73a0732b354"
+  },
+  "metrics": {
+    "recallAt10": {
+      "bm25": 1,
+      "vector": 0.432,
+      "hybrid": 0.49,
+      "trajectory": 0.49,
+      "vectorVsCosineOracle": 1
+    },
+    "dbSizeBytes": 37158912
+  }
+}

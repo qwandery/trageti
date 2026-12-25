@@ -1,0 +1,52 @@
+# Benchmarks
+
+A seeded, deterministic benchmark for trageti. It measures the built package (`dist/`).
+
+```bash
+npm run bench -- --size 10k                 # print results as JSON
+npm run bench -- --size 100k --out out.json # write them to a file
+npm run bench:check                         # run 10k and compare with the baseline
+```
+
+Options: `--size 1k|10k|100k|1m`, `--dimension` (default 384), `--queries` (default 50), `--out`, `--keep-db`.
+
+## The dataset
+
+`bench/lib/dataset.mjs` generates episodes of 20 assertions, each with a citation and a vector. Vectors cluster around 64 topics. Every fifth slot of an episode supersedes the same slot of the previous episode, so those slots form supersession chains across the whole dataset. The same seed, size and dimension always give the same data; the results record a fingerprint of it.
+
+## What is measured
+
+| Metric                             | Meaning                                                                                                                                                                                         |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ingest.assertionsPerSecond`       | `writeEpisodeBundle`, one episode per call.                                                                                                                                                     |
+| `index.vectorsPerSecond`           | `indexBatch` with supplied vectors, 500 per call.                                                                                                                                               |
+| `latencyMs.<strategy>.p50`, `.p95` | `retrieve()` with `limit: 10`, for `bm25`, `vector`, `hybrid`, `hybridRerank` (hybrid plus a stub reranker) and `trajectory`.                                                                   |
+| `recallAt10.<strategy>`            | Share of the exhaustive top 10 that the `limit: 10` query returns. The exhaustive result is the same query with a limit that covers every assertion, so no candidate is cut off before scoring. |
+| `recallAt10.vectorVsCosineOracle`  | Vector retrieval with a semantic-only scorer, compared with a brute-force cosine ranking computed independently by the harness.                                                                 |
+| `reindex.seconds`                  | `reindexNamespace` with the staging-swap strategy.                                                                                                                                              |
+| `dbSizeBytes`                      | Database file size after the write-ahead log is folded in.                                                                                                                                      |
+
+## Reading the recall numbers
+
+`vectorVsCosineOracle` is 1.0: the vector search finds the true nearest neighbours.
+
+`recallAt10.vector` and `.hybrid` are well below 1.0 on this dataset (0.43 and 0.49 at 10k). This is a property of two-stage retrieval, not a search error. `retrieve()` takes the `limit × 3` best candidates by first-stage relevance and then orders them with the scorer, which also weighs recency. An assertion that is slightly less similar but more recent can outrank everything in the candidate set, yet never enter it. The synthetic data makes the effect large because many assertions in a topic are almost equally similar. Whether the over-fetch factor should be configurable is an open question for the maintainers.
+
+## Regression gate
+
+`bench/compare.mjs` compares a results file with `bench/baselines/<size>.json`. A tracked metric more than 10% worse fails. Only metrics present in the baseline are tracked. A regression can be waived in `bench/waivers.json` with a reason and an expiry date:
+
+```json
+[{ "metric": "latencyMs.vector.p95", "reason": "tracked in issue 123", "expires": "2027-03-31" }]
+```
+
+The 10k baseline currently tracks recall and database size only, which do not depend on the machine. Latency and throughput will be added once the maintainers ratify targets from runs on the CI runner. `bench/baselines/10k.reference.json` holds one full set of measurements from a development container, for orientation only.
+
+## Schedule
+
+`.github/workflows/bench.yml` runs 10k on every pull request, 100k nightly and 1M weekly, on the same runner class.
+
+## Known limits
+
+- **Vector search is a full scan.** Every query computes the distance to every valid assertion in the namespace, so vector latency grows linearly with namespace size: about 80 ms at 10k assertions with 384 dimensions on the reference machine. Hybrid and trajectory queries include this step.
+- The 100k and 1M sizes have not been run yet.

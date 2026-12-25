@@ -57,6 +57,8 @@
     "check:api-changeset": "node scripts/check-api-changeset.mjs",
     "check:package": "publint --strict && attw --pack . --profile node16",
     "check:audit": "node scripts/check-audit.mjs",
+    "bench": "npm run build && node bench/run.mjs",
+    "bench:check": "npm run build && node bench/run.mjs --size 10k --out bench-results.json && node bench/compare.mjs bench/baselines/10k.json bench-results.json",
     "packages:build": "npm run build --workspaces --if-present",
     "packages:typecheck": "npm run typecheck --workspaces --if-present",
     "packages:lint": "npm run lint --workspaces --if-present",
