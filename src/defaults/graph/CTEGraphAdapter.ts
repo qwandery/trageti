@@ -58,6 +58,12 @@ export class CTEGraphAdapter implements GraphQueryAdapter {
     const validityParams: number[] = includeSuperseded ? [] : [temporalAnchor];
     const targetValidity = includeSuperseded ? '' : 'AND (target.valid_until IS NULL OR target.valid_until > ?)';
     const targetValidityParams: number[] = includeSuperseded ? [] : [temporalAnchor];
+    // Origin check (base term only): the traversal must not start from an
+    // assertion that is still in the future at the anchor, or, unless
+    // includeSuperseded, one that has already expired. Later hops start from a
+    // target that the previous step already validated.
+    const sourceValidity = includeSuperseded ? '' : 'AND (source.valid_until IS NULL OR source.valid_until > ?)';
+    const sourceValidityParams: number[] = includeSuperseded ? [] : [temporalAnchor];
 
     // Recursive CTE BFS up to maxDepth hops. `visited` carries the set of
     // node ids already on the path so the recursive step never re-enters a
@@ -71,9 +77,12 @@ export class CTEGraphAdapter implements GraphQueryAdapter {
                1 AS depth,
                json_array(l.from_id, l.to_id) AS visited
         FROM trageti_links l
+        JOIN trageti_assertions source ON source.id = l.from_id
         JOIN trageti_assertions target ON target.id = l.to_id
         WHERE l.namespace = ?
           AND l.from_id IN (SELECT value FROM json_each(?))
+          AND source.valid_from <= ?
+          ${sourceValidity}
           AND l.valid_from <= ?
           ${linkValidity}
           AND target.valid_from <= ?
@@ -114,6 +123,8 @@ export class CTEGraphAdapter implements GraphQueryAdapter {
     const params: unknown[] = [
       namespace,
       fromJson,
+      temporalAnchor,
+      ...sourceValidityParams,
       temporalAnchor,
       ...validityParams,
       temporalAnchor,
@@ -163,6 +174,12 @@ export class CTEGraphAdapter implements GraphQueryAdapter {
     const validityParams: number[] = includeSuperseded ? [] : [temporalAnchor];
     const targetValidity = includeSuperseded ? '' : 'AND (target.valid_until IS NULL OR target.valid_until > ?)';
     const targetValidityParams: number[] = includeSuperseded ? [] : [temporalAnchor];
+    // Origin check (base term only): the traversal must not start from an
+    // assertion that is still in the future at the anchor, or, unless
+    // includeSuperseded, one that has already expired. Later hops start from a
+    // target that the previous step already validated.
+    const sourceValidity = includeSuperseded ? '' : 'AND (source.valid_until IS NULL OR source.valid_until > ?)';
+    const sourceValidityParams: number[] = includeSuperseded ? [] : [temporalAnchor];
 
     const sql = `
       WITH RECURSIVE path_search(to_id, to_namespace, depth, path_ids, visited_to_ids, path_sort_key) AS (
@@ -173,9 +190,12 @@ export class CTEGraphAdapter implements GraphQueryAdapter {
                json_array(l.from_id, l.to_id),
                l.created_at || char(31) || l.id
         FROM trageti_links l
+        JOIN trageti_assertions source ON source.id = l.from_id
         JOIN trageti_assertions target ON target.id = l.to_id
         WHERE l.namespace = ?
           AND l.from_id = ?
+          AND source.valid_from <= ?
+          ${sourceValidity}
           AND l.valid_from <= ?
           ${linkValidity}
           AND target.valid_from <= ?
@@ -212,6 +232,8 @@ export class CTEGraphAdapter implements GraphQueryAdapter {
     const params: unknown[] = [
       namespace,
       fromId,
+      temporalAnchor,
+      ...sourceValidityParams,
       temporalAnchor,
       ...validityParams,
       temporalAnchor,

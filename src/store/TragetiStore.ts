@@ -425,6 +425,11 @@ export class TragetiStore {
       });
     }
 
+    // Link temporal consistency (TRG-T1-002) needs each bundled assertion's
+    // validFrom before the assertion is stored.
+    const inFlightAssertionValidFrom = new Map<string, number>();
+    for (const assertion of assertions) inFlightAssertionValidFrom.set(assertion.id, assertion.validFrom);
+
     const linkIds = new Set<string>();
     for (const link of links) {
       if (linkIds.has(link.id)) errors.push(`duplicate link id "${link.id}" in episode bundle`);
@@ -436,7 +441,7 @@ export class TragetiStore {
         errors.push(`link "${link.id}" sourceEpisodeId must be "${input.episode.id}"`);
       }
       validateLinkFields(link, errors);
-      this.validateLinkReferences(link, errors, { inFlightAssertionIds: assertionIds, inFlightEpisodeIds });
+      this.validateLinkReferences(link, errors, { inFlightAssertions: inFlightAssertionValidFrom, inFlightEpisodeIds });
     }
 
     if (errors.length > 0) throw new ValidationError(errors, 'EpisodeBundle');
@@ -554,6 +559,9 @@ export class TragetiStore {
     }
     const existing = this.assertionRepo.getById(assertionId);
     if (!existing) throw new ValidationError([`Assertion "${assertionId}" not found`], 'Assertion');
+    // Same namespace-lock rule as every other mutation: a reindex or
+    // namespace operation in flight must not see rows change underneath it.
+    this.requireNamespaceUnlocked(existing.namespace, 'advanced.closeAssertion');
     if (existing.validUntil !== null) {
       throw new ValidationError(
         [
@@ -1848,22 +1856,36 @@ export class TragetiStore {
     link: NewAssertionLinkInput,
     errors: string[],
     options: {
-      inFlightAssertionIds?: ReadonlySet<string>;
+      /** Bundled assertions not yet stored: id → validFrom. */
+      inFlightAssertions?: ReadonlyMap<string, number>;
       inFlightEpisodeIds?: ReadonlySet<string>;
     } = {},
   ): void {
-    const endpoint = (id: string, label: 'fromId' | 'toId'): { namespace: string } | null => {
-      if (options.inFlightAssertionIds?.has(id)) return { namespace: link.namespace };
+    const endpoint = (id: string, label: 'fromId' | 'toId'): { namespace: string; validFrom: number } | null => {
+      const inFlightValidFrom = options.inFlightAssertions?.get(id);
+      if (inFlightValidFrom !== undefined) return { namespace: link.namespace, validFrom: inFlightValidFrom };
       const assertion = this.assertionRepo.getById(id);
       if (!assertion) {
         errors.push(`link.${label} "${id}" does not reference an existing or bundled assertion`);
         return null;
       }
-      return { namespace: assertion.namespace };
+      return { namespace: assertion.namespace, validFrom: assertion.validFrom };
     };
 
     const fromA = endpoint(link.fromId, 'fromId');
     const toA = endpoint(link.toId, 'toId');
+    // A link cannot be valid before both of its endpoints exist. Rejected on
+    // write only: rows stored by earlier versions are left as they are and
+    // pruned at traversal time by the graph adapter.
+    if (fromA && toA && Number.isFinite(link.validFrom)) {
+      const earliest = Math.max(fromA.validFrom, toA.validFrom);
+      if (link.validFrom < earliest) {
+        errors.push(
+          `link.validFrom (${link.validFrom}) must be >= the later endpoint validFrom ` +
+            `(fromId validFrom=${fromA.validFrom}, toId validFrom=${toA.validFrom})`,
+        );
+      }
+    }
     if (fromA && toA && fromA.namespace !== toA.namespace) {
       this.options.logger.warn('TRGT_CROSS_NAMESPACE_LINK', {
         fromNs: fromA.namespace,

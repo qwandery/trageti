@@ -503,7 +503,7 @@ describe('maxDepth: 0 means no graph traversal', () => {
       fromId: 'a-1',
       toId: 'a-2',
       linkType: 'related',
-      validFrom: 1,
+      validFrom: 2,
       validUntil: null,
       sourceEpisodeId: 'ep-g',
     });

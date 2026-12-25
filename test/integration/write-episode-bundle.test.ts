@@ -163,3 +163,71 @@ function assertion(id: string, episodeId: string, content: string, overrides: { 
     ],
   };
 }
+
+describe('writeEpisodeBundle — link temporal consistency (TRG-T1-002)', () => {
+  const episode = {
+    id: 'ep-1',
+    namespace: 'bundle',
+    position: 1,
+    occurredAt: '2026-01-01T00:00:00Z',
+    type: 'demo',
+    content: 'episode one',
+  };
+
+  function bundleLink(validFrom: number, toId = 'a-1') {
+    return {
+      id: 'l-1',
+      namespace: 'bundle',
+      fromId: 'a-2',
+      toId,
+      linkType: 'contextualizes',
+      validFrom,
+      validUntil: null,
+      sourceEpisodeId: 'ep-1',
+    };
+  }
+
+  it('rejects a bundled link dated before a bundled endpoint, and writes nothing', async () => {
+    const store = await TragetiStore.create({ database: openTestDb(), namespace: 'bundle' });
+    const late = { ...assertion('a-2', 'ep-1', 'late assertion'), validFrom: 7 };
+
+    await expect(
+      store.writeEpisodeBundle({
+        episode,
+        assertions: [assertion('a-1', 'ep-1', 'first assertion'), late],
+        links: [bundleLink(6)],
+      }),
+    ).rejects.toMatchObject({
+      code: 'VALIDATION_ERROR',
+      message: expect.stringContaining('fromId validFrom=7, toId validFrom=1') as unknown,
+    });
+    expect(await store.getEpisode('ep-1')).toBeNull();
+    expect(await store.getAssertions('bundle', { includeSuperseded: true })).toEqual([]);
+
+    await expect(
+      store.writeEpisodeBundle({
+        episode,
+        assertions: [assertion('a-1', 'ep-1', 'first assertion'), late],
+        links: [bundleLink(7)],
+      }),
+    ).resolves.toMatchObject({ links: [{ id: 'l-1', validFrom: 7 }] });
+    await store.close();
+  });
+
+  it('uses the stored validFrom for an endpoint written before the bundle', async () => {
+    const store = await TragetiStore.create({ database: openTestDb(), namespace: 'bundle' });
+    await store.writeEpisodeBundle({
+      episode: { ...episode, id: 'ep-0', position: 0 },
+      assertions: [{ ...assertion('a-old', 'ep-0', 'stored assertion'), validFrom: 9 }],
+    });
+
+    await expect(
+      store.writeEpisodeBundle({
+        episode,
+        assertions: [assertion('a-2', 'ep-1', 'second assertion')],
+        links: [bundleLink(1, 'a-old')],
+      }),
+    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    await store.close();
+  });
+});

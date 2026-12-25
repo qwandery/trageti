@@ -15,7 +15,9 @@ import {
   StoreClosedError,
   ValidationError,
 } from '../../src/errors/index.js';
+import type { Database } from 'better-sqlite3';
 import { openTestDb } from '../helpers/openTestDb.js';
+import { insertLegacyLink } from '../helpers/insertLegacyLink.js';
 import { citationFor } from '../fixtures/scenario.js';
 
 const DIM = 4;
@@ -192,7 +194,7 @@ describe('v0.4.1 review regressions - lifecycle and errors', () => {
       fromId: 'a-1',
       toId: 'a-2',
       linkType: 'related',
-      validFrom: 1,
+      validFrom: 2,
       validUntil: null,
       sourceEpisodeId: 'ep-1',
     });
@@ -203,7 +205,7 @@ describe('v0.4.1 review regressions - lifecycle and errors', () => {
         fromId: 'a-2',
         toId: 'a-1',
         linkType: 'related',
-        validFrom: 1,
+        validFrom: 2,
         validUntil: null,
         sourceEpisodeId: 'ep-1',
       }),
@@ -230,8 +232,9 @@ describe('v0.4.1 review regressions - lifecycle and errors', () => {
 });
 
 describe('v0.4.1 review regressions - temporal graph correctness', () => {
-  async function graphStore(): Promise<TragetiStore> {
-    const store = await TragetiStore.create({ database: ':memory:', namespace: 'graph' });
+  async function graphStore(): Promise<{ store: TragetiStore; db: Database }> {
+    const db = openTestDb();
+    const store = await TragetiStore.create({ database: db, namespace: 'graph' });
     await store.writeEpisode({
       id: 'ep-1',
       namespace: 'graph',
@@ -258,7 +261,7 @@ describe('v0.4.1 review regressions - temporal graph correctness', () => {
         ...assertion,
       });
     }
-    for (const toId of ['valid', 'expired', 'future']) {
+    for (const toId of ['valid', 'expired']) {
       await store.writeLink({
         id: `l-${toId}`,
         namespace: 'graph',
@@ -270,11 +273,24 @@ describe('v0.4.1 review regressions - temporal graph correctness', () => {
         sourceEpisodeId: 'ep-1',
       });
     }
-    return store;
+    // A link dated before its target exists is rejected by writeLink today,
+    // but rows like it were stored by earlier versions. Traversal must prune
+    // them, so the fixture recreates one directly.
+    insertLegacyLink(db, {
+      id: 'l-future',
+      namespace: 'graph',
+      fromId: 'source',
+      toId: 'future',
+      linkType: 'related',
+      validFrom: 1,
+      validUntil: null,
+      sourceEpisodeId: 'ep-1',
+    });
+    return { store, db };
   }
 
   it('getConnected excludes future and expired targets unless superseded history is requested', async () => {
-    const store = await graphStore();
+    const { store } = await graphStore();
     const strict = await store.getConnected({
       namespace: 'graph',
       fromAssertionId: 'source',
@@ -295,7 +311,7 @@ describe('v0.4.1 review regressions - temporal graph correctness', () => {
   });
 
   it('retrieval graph expansion applies the same target validity rules', async () => {
-    const store = await graphStore();
+    const { store } = await graphStore();
     const strict = await store.retrieve({
       namespace: 'graph',
       queryText: 'source',
@@ -318,7 +334,7 @@ describe('v0.4.1 review regressions - temporal graph correctness', () => {
   });
 
   it('findPath does not traverse invalid intermediate targets', async () => {
-    const store = await graphStore();
+    const { store, db } = await graphStore();
     await store.writeAssertion({
       id: 'dest',
       namespace: 'graph',
@@ -333,7 +349,7 @@ describe('v0.4.1 review regressions - temporal graph correctness', () => {
       entityType: 'node',
       citations: [citationFor('dest', 'ep-1')],
     });
-    await store.writeLink({
+    insertLegacyLink(db, {
       id: 'l-future-dest',
       namespace: 'graph',
       fromId: 'future',

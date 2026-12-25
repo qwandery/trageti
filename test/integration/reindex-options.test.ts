@@ -331,3 +331,46 @@ describe('reindexNamespace — in-place', () => {
     await store.close();
   });
 });
+
+describe('advanced.closeAssertion — namespace operation lock (TRG-T1-007, TRG-T1-008)', () => {
+  it('is rejected while a persisted namespace lock is held, and changes nothing', async () => {
+    const db = openTestDb();
+    const store = new TragetiStore(db, { namespace: 'close-lock', embeddingDimension: DIM });
+    await store.init();
+    await seed(store, 'close-lock', { 'a-1': 'one' });
+    const now = new Date().toISOString();
+    db.prepare(
+      `INSERT INTO trageti_namespace_locks (namespace, operation, owner, acquired_at, heartbeat_at)
+       VALUES (?, ?, ?, ?, ?)`,
+    ).run('close-lock', 'reindexNamespace', 'owner-1', now, now);
+
+    await expect(store.advanced.closeAssertion('a-1', { validUntil: 5 })).rejects.toMatchObject({
+      code: ErrorCode.NAMESPACE_OPERATION_LOCKED,
+    });
+    expect(db.prepare('SELECT valid_until FROM trageti_assertions WHERE id = ?').get('a-1')).toMatchObject({
+      valid_until: null,
+    });
+    await store.close();
+  });
+
+  it('is rejected during an in-flight reindex and accepted once it completes', async () => {
+    const db = openTestDb();
+    const store = new TragetiStore(db, { namespace: 'close-reindex', embeddingDimension: DIM });
+    await store.init();
+    await seed(store, 'close-reindex', { 'a-1': 'one', 'a-2': 'two' });
+    const provider = new DeferredProvider();
+    const reindex = store.reindexNamespace('close-reindex', { embeddingProvider: provider });
+    await provider.started;
+
+    await expect(store.advanced.closeAssertion('a-1', { validUntil: 5 })).rejects.toMatchObject({
+      code: ErrorCode.NAMESPACE_OPERATION_LOCKED,
+    });
+
+    await reindex;
+    await expect(store.advanced.closeAssertion('a-1', { validUntil: 5 })).resolves.toBeUndefined();
+    expect(db.prepare('SELECT valid_until FROM trageti_assertions WHERE id = ?').get('a-1')).toMatchObject({
+      valid_until: 5,
+    });
+    await store.close();
+  });
+});

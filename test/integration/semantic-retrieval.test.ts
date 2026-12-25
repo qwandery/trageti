@@ -211,7 +211,7 @@ describe('TragetiStore — semantic retrieval', () => {
       fromId: 'a-early',
       toId: 'a-mid',
       linkType: 'related',
-      validFrom: 1,
+      validFrom: 5,
       validUntil: null,
       sourceEpisodeId: 'ep-1',
     });

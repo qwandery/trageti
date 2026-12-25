@@ -3,6 +3,7 @@ import type { Database } from 'better-sqlite3';
 import { openTestDb } from '../helpers/openTestDb.js';
 import { TragetiStore } from '../../src/store/TragetiStore.js';
 import { citationFor, loadScenario } from '../fixtures/scenario.js';
+import { insertLegacyLink } from '../helpers/insertLegacyLink.js';
 
 const NS = 'test-ns';
 const DIM = 4;
@@ -320,7 +321,7 @@ describe('TragetiStore — graph traversal', () => {
       fromId: 'a-1',
       toId: 'a-5',
       linkType: 'related',
-      validFrom: 1,
+      validFrom: 10,
       validUntil: null,
       sourceEpisodeId: 'ep-1',
     });
@@ -330,7 +331,7 @@ describe('TragetiStore — graph traversal', () => {
       fromId: 'a-5',
       toId: 'a-4',
       linkType: 'related',
-      validFrom: 1,
+      validFrom: 10,
       validUntil: null,
       sourceEpisodeId: 'ep-1',
     });
@@ -372,5 +373,120 @@ describe('TragetiStore — graph traversal', () => {
       temporalAnchor: 10,
     });
     expect(connected).toEqual([]);
+  });
+});
+
+describe('link temporal consistency (TRG-T1-001, TRG-T1-003..005)', () => {
+  const G = 'link-time';
+
+  async function linkStore(): Promise<{ store: TragetiStore; db: Database }> {
+    const db = openTestDb();
+    const store = await TragetiStore.create({ database: db, namespace: G });
+    await store.writeEpisode({ id: 'ep-1', namespace: G, position: 1, occurredAt: '', type: 'doc', content: 'graph' });
+    for (const assertion of [
+      { id: 'early', validFrom: 1, validUntil: null },
+      { id: 'target', validFrom: 1, validUntil: null },
+      { id: 'expired', validFrom: 1, validUntil: 3 },
+      { id: 'future', validFrom: 10, validUntil: null },
+    ]) {
+      await store.writeAssertion({
+        namespace: G,
+        type: 'fact',
+        content: `${assertion.id} node`,
+        confidence: 1,
+        sourceEpisodeId: 'ep-1',
+        supersedesId: null,
+        entityId: assertion.id,
+        entityType: 'node',
+        citations: [citationFor(assertion.id, 'ep-1')],
+        ...assertion,
+      });
+    }
+    return { store, db };
+  }
+
+  function link(id: string, fromId: string, toId: string, validFrom: number) {
+    return { id, namespace: G, fromId, toId, linkType: 'related', validFrom, validUntil: null, sourceEpisodeId: 'ep-1' };
+  }
+
+  it('writeLink rejects a link dated before its target exists', async () => {
+    const { store, db } = await linkStore();
+    await expect(store.writeLink(link('l-bad', 'early', 'future', 9))).rejects.toMatchObject({
+      code: 'VALIDATION_ERROR',
+      message: expect.stringContaining('fromId validFrom=1, toId validFrom=10') as unknown,
+    });
+    expect(db.prepare('SELECT COUNT(*) AS c FROM trageti_links').get()).toMatchObject({ c: 0 });
+    await store.close();
+  });
+
+  it('writeLink rejects a link dated before its source exists', async () => {
+    const { store } = await linkStore();
+    await expect(store.writeLink(link('l-bad', 'future', 'early', 1))).rejects.toMatchObject({
+      code: 'VALIDATION_ERROR',
+    });
+    await store.close();
+  });
+
+  it('writeLink accepts a link dated exactly at the later endpoint', async () => {
+    const { store } = await linkStore();
+    await expect(store.writeLink(link('l-ok', 'early', 'future', 10))).resolves.toMatchObject({ id: 'l-ok' });
+    await store.close();
+  });
+
+  it('leaves a stored legacy link untouched when the store is reopened', async () => {
+    const { store, db } = await linkStore();
+    insertLegacyLink(db, link('l-legacy', 'early', 'future', 1));
+    const reopened = await TragetiStore.create({ database: db, namespace: G });
+    expect(db.prepare('SELECT valid_from FROM trageti_links WHERE id = ?').get('l-legacy')).toMatchObject({
+      valid_from: 1,
+    });
+    await reopened.close();
+    void store;
+  });
+
+  it('getConnected returns nothing from an origin that is still in the future at the anchor', async () => {
+    const { store, db } = await linkStore();
+    insertLegacyLink(db, link('l-from-future', 'future', 'target', 1));
+    for (const includeSuperseded of [false, true]) {
+      const connected = await store.getConnected({
+        namespace: G,
+        fromAssertionId: 'future',
+        temporalAnchor: 5,
+        maxDepth: 2,
+        includeSuperseded,
+      });
+      expect(connected).toEqual([]);
+    }
+    await store.close();
+  });
+
+  it('getConnected returns nothing from an expired origin unless superseded history is requested', async () => {
+    const { store } = await linkStore();
+    await store.writeLink(link('l-from-expired', 'expired', 'target', 1));
+    const strict = await store.getConnected({ namespace: G, fromAssertionId: 'expired', temporalAnchor: 5, maxDepth: 2 });
+    expect(strict).toEqual([]);
+    const historical = await store.getConnected({
+      namespace: G,
+      fromAssertionId: 'expired',
+      temporalAnchor: 5,
+      maxDepth: 2,
+      includeSuperseded: true,
+    });
+    expect(historical.map((a) => a.id)).toEqual(['target']);
+    await store.close();
+  });
+
+  it('findPath returns null when the first hop starts from a future or expired origin', async () => {
+    const { store, db } = await linkStore();
+    insertLegacyLink(db, link('l-from-future', 'future', 'target', 1));
+    await store.writeLink(link('l-from-expired', 'expired', 'target', 1));
+    const query = { namespace: G, toAssertionId: 'target', temporalAnchor: 5, maxDepth: 2 };
+
+    await expect(store.findPath({ ...query, fromAssertionId: 'future' })).resolves.toBeNull();
+    await expect(store.findPath({ ...query, fromAssertionId: 'future', includeSuperseded: true })).resolves.toBeNull();
+    await expect(store.findPath({ ...query, fromAssertionId: 'expired' })).resolves.toBeNull();
+    const historical = await store.findPath({ ...query, fromAssertionId: 'expired', includeSuperseded: true });
+    expect(historical?.map((l) => l.id)).toEqual(['l-from-expired']);
+    await store.close();
   });
 });
