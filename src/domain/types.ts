@@ -246,7 +246,12 @@ export interface RetrievalQuery {
   scorer?: IRetrievalScorer;
   /** Opt-in second-stage reranker. `null` disables a store-level reranker for this call. */
   reranker?: IRetrievalReranker | null;
-  /** Number of first-stage fused candidates passed to the reranker. Default: limit * 4. */
+  /**
+   * Number of first-stage fused candidates passed to the reranker.
+   * Default: `limit * 3`. Must be a positive integer not less than the
+   * effective `limit`, so that every returned result has been reranked;
+   * otherwise retrieval throws `RETRIEVAL_INVALID_RERANK_CANDIDATE_LIMIT`.
+   */
   rerankCandidateLimit?: number;
   middleware?: RetrievalMiddleware[];
   debug?: RetrievalDebug;
@@ -255,7 +260,20 @@ export interface RetrievalQuery {
 }
 
 export interface RetrievedAssertion extends Assertion {
+  /**
+   * The value that determined this result's position: the reranker score when
+   * a reranker scored the candidate, otherwise the first-stage score. Results
+   * are ordered by non-increasing `score`.
+   */
   score: number;
+  /**
+   * Score breakdown. `firstStage` is always present. `rerank` is present if
+   * and only if a reranker scored this candidate, and then equals `score`.
+   */
+  scores: {
+    firstStage: number;
+    rerank?: number;
+  };
   /**
    * Raw scorer inputs; always populated for transparency.
    * bm25Score is the raw FTS5 BM25 value (negative; more-negative = better).

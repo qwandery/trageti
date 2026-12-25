@@ -45,6 +45,7 @@ describe('applyMiddleware', () => {
             createdAt: '2024-01-01T00:00:00.000Z',
             extensions: {},
             score: 1,
+            scores: { firstStage: 1 },
             scoreComponents: { semanticDistance: null, bm25Score: null, position: 1 },
             citations: [],
           },

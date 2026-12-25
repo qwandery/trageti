@@ -174,6 +174,25 @@ An `Assertion` is a discrete claim. Key fields:
 - `confidence` — 0–1 reliability weight
 - `entityId` / `entityType` — optional entity tagging for grouped queries
 
+### Choosing IDs
+
+Episode, assertion, link and citation IDs are **database-global**, not scoped
+to a namespace. Two namespaces in the same database cannot both contain an
+assertion with ID `a-1`: the second write fails with a `ValidationError`.
+
+- Use globally unique IDs such as UUIDs, or prefix every ID with its namespace
+  (`${namespace}:${localId}`).
+- In a multi-tenant database, never derive IDs from tenant-controlled values
+  alone. An ID collision reveals that the ID exists in another namespace, and
+  a guessed ID can be used as a link endpoint. Generate IDs server-side.
+
+```typescript
+import { randomUUID } from 'node:crypto';
+
+const assertionId = randomUUID(); // unique across every namespace
+const prefixedId = `${namespace}:${localId}`; // alternative: namespace prefix
+```
+
 ### Positions
 
 `position` is a monotonically increasing numeric value (float). All temporal operations work relative to a `temporalAnchor` that you supply at query time. A position could represent document sequence number, timestamp, turn number, version, or any other ordinal.
@@ -225,11 +244,19 @@ const { results, meta } = await store.retrieve({
 
 `retrieve()` returns a `RetrievalResult` envelope:
 
-- `results` — the ranked `RetrievedAssertion[]`; each carries `score` and
-  `scoreComponents` (`semanticDistance`, `bm25Score`, `position`).
-- `meta` — `{ namespace, temporalAnchor, limit, candidateCount,
+- `results` — the ranked `RetrievedAssertion[]`, ordered by non-increasing
+  `score`. Each result carries:
+  - `score` — the value that determined its position: the reranker score when
+    a reranker scored it, otherwise the first-stage score.
+  - `scores` — the breakdown `{ firstStage, rerank? }`. `firstStage` is always
+    present. `rerank` is present only when a reranker scored the result.
+  - `scoreComponents` — the raw scorer inputs (`semanticDistance`,
+    `bm25Score`, `position`).
+- `meta` — `{ namespace, temporalAnchor, limit, candidateCount, matchedCount,
 retrievalStrategy, vectorApplied, bm25Applied, queryTextMode, tookMs,
-warnings }`.
+warnings }`. `matchedCount` is the number of assertions that match the
+  namespace, filter and temporal predicates before ranking. `candidateCount`
+  is the number considered for scoring.
 
 ### Retrieval strategies
 
@@ -245,6 +272,15 @@ For second-stage precision ranking, pass an opt-in `reranker` at store or query
 level. Rerankers run over the fused top candidates before final truncation and
 must return one finite score per candidate. A query-level `reranker: null`
 disables the store-level reranker for that call.
+
+With a reranker, each result's `score` is its reranker score and
+`scores.firstStage` keeps the first-stage score. Reranker ties are broken by
+the same deterministic order as the first stage (`validFrom` descending,
+`createdAt` ascending, `id` ascending). `rerankCandidateLimit` sets how many
+fused candidates the reranker sees (default `limit * 3`). It must be a positive
+integer not less than `limit`, so that every returned result has been
+reranked; otherwise retrieval throws
+`RETRIEVAL_INVALID_RERANK_CANDIDATE_LIMIT`.
 
 ### Query text modes
 
@@ -441,6 +477,18 @@ const path = await store.findPath({
 ```
 
 Links carry their own `validFrom` / `validUntil` — expired links are automatically excluded.
+
+A link cannot be valid before both of its endpoints exist. `writeLink()` and
+links inside `writeEpisodeBundle()` reject a link whose `validFrom` is earlier
+than the later of its two endpoints' `validFrom`. The `ValidationError`
+message names both endpoint values; set the link's `validFrom` to the later
+one. Links stored by earlier versions are never rewritten.
+
+Traversal checks the assertions at both ends of every hop, including the
+origin. An assertion that is not yet valid at `temporalAnchor` is never
+traversed from or into. An expired assertion is excluded too, unless
+`includeSuperseded: true` is set, which relaxes expiry only. A custom
+`GraphQueryAdapter` must apply the same rule.
 Cross-namespace links are permitted when explicitly written; the store logs
 `TRGT_CROSS_NAMESPACE_LINK`, validates that both endpoints exist, and traversal
 can cross into the linked namespace. After a hop into another namespace, the
@@ -529,7 +577,8 @@ an empty object, so read results always have a stable `extensions` shape.
 
 Constraints:
 
-- Column names must not shadow library columns or be SQLite reserved words
+- Column names must not shadow library columns or start with `trageti_`.
+  SQLite reserved words are allowed, because every identifier is quoted.
 - Table names must not use the library table prefix
 - Extension tables that reference a namespace must declare `namespaceColumn`,
   validated against `PRAGMA table_info` at `init()` time

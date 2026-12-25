@@ -169,6 +169,9 @@ function buildFtsTokenizeArg(tokenizer: FTS5TokenizerConfig): string {
   return [tokenizer.tokenizer, ...(tokenizer.tokenizerArgs ?? [])].join(' ');
 }
 
+/** Why Step 0 skips or rejects the vector branch. Surfaced in `TRGT_RETRIEVE_VECTOR_SKIPPED`. */
+type VectorSkipReason = 'NAMESPACE_VECTORLESS' | 'NO_PROVIDER' | 'NO_SQLITE_VEC' | 'VECTOR_INDEX_NOT_READY';
+
 export class TragetiStore {
   private readonly db: Database;
   private readonly options: TragetiStoreOptions & {
@@ -985,6 +988,62 @@ export class TragetiStore {
    * the configured provider. If the vector backend is unavailable, hybrid
    * degrades to BM25 (returning a skip reason); a `vector` strategy throws.
    */
+  /**
+   * Why the vector branch cannot run for a namespace, checked in the order
+   * retrieval applies: vectorless namespace, no embedding provider (only when
+   * the query embedding must be derived from text), sqlite-vec not loaded,
+   * vector table missing. `toError()` builds the typed error that
+   * `retrievalStrategy: 'vector'` raises for that reason.
+   *
+   * `retrieve()` and `explain()` both route through this method so that the
+   * two cannot disagree about what would fail.
+   */
+  private vectorRoutingBlocker(
+    namespace: string,
+    options: { needsProvider: boolean },
+  ): { reason: VectorSkipReason; toError: () => Error } | null {
+    const config = this.namespaceRepo.get(namespace);
+    if (!config || config.embeddingDimension === null) {
+      return {
+        reason: 'NAMESPACE_VECTORLESS',
+        toError: () =>
+          new RetrievalInputError(
+            ErrorCode.RETRIEVAL_NAMESPACE_VECTORLESS,
+            `Namespace "${namespace}" is vectorless; retrievalStrategy 'vector' cannot apply`,
+          ),
+      };
+    }
+    if (options.needsProvider && !this.getNamespaceProvider(namespace)) {
+      return {
+        reason: 'NO_PROVIDER',
+        toError: () =>
+          new RetrievalInputError(
+            ErrorCode.RETRIEVAL_REQUIRES_VECTOR_INPUT,
+            "retrievalStrategy 'vector' with queryText requires a configured EmbeddingProvider",
+          ),
+      };
+    }
+    if (!this.isSqliteVecLoaded()) {
+      return {
+        reason: 'NO_SQLITE_VEC',
+        toError: () =>
+          new MissingPeerDependencyError('sqlite-vec', 'npm install sqlite-vec', "use retrievalStrategy: 'bm25'"),
+      };
+    }
+    const table = this.namespaceRepo.getEmbeddingTable(namespace);
+    if (!table || !this.embeddingRepo.tableExists(table)) {
+      return {
+        reason: 'VECTOR_INDEX_NOT_READY',
+        toError: () =>
+          new RetrievalInputError(
+            ErrorCode.RETRIEVAL_VECTOR_INDEX_NOT_READY,
+            `Namespace "${namespace}" has no readable vector index table; index assertions before vector retrieval.`,
+          ),
+      };
+    }
+    return null;
+  }
+
   private async resolveQueryEmbedding(query: RetrievalQuery): Promise<{ query: RetrievalQuery; skipReason?: string }> {
     const strategy = query.retrievalStrategy ?? 'hybrid';
     const hasQueryText = typeof query.queryText === 'string' && query.queryText.trim().length > 0;
@@ -994,7 +1053,6 @@ export class TragetiStore {
     }
 
     const config = this.namespaceRepo.get(query.namespace);
-    const vectorless = !config || config.embeddingDimension === null;
     const provider = this.getNamespaceProvider(query.namespace);
 
     const degrade = (reason: string): { query: RetrievalQuery; skipReason: string } => {
@@ -1005,39 +1063,14 @@ export class TragetiStore {
       return { query, skipReason: reason };
     };
 
-    if (vectorless) {
-      if (strategy === 'vector') {
-        throw new RetrievalInputError(
-          ErrorCode.RETRIEVAL_NAMESPACE_VECTORLESS,
-          `Namespace "${query.namespace}" is vectorless; retrievalStrategy 'vector' cannot apply`,
-        );
-      }
-      return degrade('NAMESPACE_VECTORLESS');
+    const blocker = this.vectorRoutingBlocker(query.namespace, { needsProvider: true });
+    if (blocker) {
+      if (strategy === 'vector') throw blocker.toError();
+      return degrade(blocker.reason);
     }
-    if (!provider) {
-      if (strategy === 'vector') {
-        throw new RetrievalInputError(
-          ErrorCode.RETRIEVAL_REQUIRES_VECTOR_INPUT,
-          "retrievalStrategy 'vector' with queryText requires a configured EmbeddingProvider",
-        );
-      }
-      return degrade('NO_PROVIDER');
-    }
-    if (!this.isSqliteVecLoaded()) {
-      if (strategy === 'vector') {
-        throw new MissingPeerDependencyError('sqlite-vec', 'npm install sqlite-vec', "use retrievalStrategy: 'bm25'");
-      }
-      return degrade('NO_SQLITE_VEC');
-    }
-    const table = this.namespaceRepo.getEmbeddingTable(query.namespace);
-    if (!table || !this.embeddingRepo.tableExists(table)) {
-      if (strategy === 'vector') {
-        throw new RetrievalInputError(
-          ErrorCode.RETRIEVAL_VECTOR_INDEX_NOT_READY,
-          `Namespace "${query.namespace}" has no readable vector index table; index assertions before vector retrieval.`,
-        );
-      }
-      return degrade('VECTOR_INDEX_NOT_READY');
+    // The blocker check proved both exist; the guard narrows the types.
+    if (!config || !provider) {
+      throw new TragetiError(ErrorCode.INTERNAL_INVARIANT, 'vector routing passed without namespace config or provider');
     }
 
     // Pre-checks passed (provider resolvable, sqlite-vec loaded, namespace
@@ -1437,6 +1470,13 @@ export class TragetiStore {
     const hasQueryText = typeof query.queryText === 'string' && query.queryText.trim().length > 0;
     const hasQueryEmbedding = Boolean(query.queryEmbedding);
     const notes: string[] = [];
+    // `retrievalStrategy: 'vector'` cannot fall back, so retrieve() throws when
+    // the vector branch is blocked. explain() throws the same typed error
+    // rather than describing a plan that could never run.
+    if (strategy === 'vector' && (hasQueryEmbedding || hasQueryText)) {
+      const blocker = this.vectorRoutingBlocker(query.namespace, { needsProvider: !hasQueryEmbedding });
+      if (blocker) throw blocker.toError();
+    }
     if (query.queryEmbedding) {
       const vectorError = vectorValidationError(query.queryEmbedding, config?.embeddingDimension ?? null, 'queryEmbedding');
       if (vectorError) {
@@ -1466,9 +1506,8 @@ export class TragetiStore {
                 : null;
         if (blocker === null) {
           wouldApplyVector = true;
-        } else if (strategy === 'vector') {
-          notes.push(`retrievalStrategy 'vector' would fail: ${blocker}`);
         } else {
+          // Hybrid only: the vector strategy threw above.
           notes.push(`would fall back to BM25-only: ${blocker}`);
         }
       }

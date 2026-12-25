@@ -37,6 +37,7 @@ function makeAssertion(
     createdAt: '2024-01-01T00:00:00Z',
     extensions: {},
     score: 0.9,
+    scores: { firstStage: 0.9 },
     scoreComponents: { semanticDistance: 0.1, bm25Score: null, position: 1 },
   };
 }

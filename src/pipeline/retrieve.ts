@@ -119,7 +119,15 @@ export function validateRetrievalQuery(query: RetrievalQuery): void {
   }
   if (query.rerankCandidateLimit !== undefined) {
     const err = positiveIntegerOptionError(query.rerankCandidateLimit, 'rerankCandidateLimit');
-    if (err) throw new RetrievalInputError(ErrorCode.RETRIEVAL_INVALID_LIMIT, err);
+    if (err) throw new RetrievalInputError(ErrorCode.RETRIEVAL_INVALID_RERANK_CANDIDATE_LIMIT, err);
+    // A pool smaller than `limit` would return a tail of results that the
+    // reranker never scored, mixing two score scales in one result list.
+    if (query.rerankCandidateLimit < limit) {
+      throw new RetrievalInputError(
+        ErrorCode.RETRIEVAL_INVALID_RERANK_CANDIDATE_LIMIT,
+        `rerankCandidateLimit (${String(query.rerankCandidateLimit)}) must be >= limit (${String(limit)})`,
+      );
+    }
   }
 
   const tw = query.temporalWindow;
@@ -334,11 +342,10 @@ async function retrieveCore(db: Database, ctx: RetrieveContext, query: Retrieval
     tookMs: sinceStep(),
   });
 
-  // Step 3: BM25. When Step 2 (vector) ran, BM25 is a *re-scoring* step over
-  // the vector-selected candidates only — it attaches keyword scores, it does
-  // not contribute its own candidates (spec §2581-2582, §2661-2665). When
-  // Step 2 was skipped (bm25 strategy, or hybrid fallback), BM25 selects over
-  // the full temporal candidate set.
+  // Step 3: BM25. BM25 selects its own candidates over the temporal candidate
+  // set, independently of Step 2 (vector). In hybrid retrieval both branches
+  // contribute candidates and the union is scored, so a strong keyword hit is
+  // kept even when it is absent from the vector top-k.
   const bm25Map = new Map<string, number>();
   if (applyBm25 && query.queryText) {
     const ftsText = queryTextMode === 'phrase' ? escapeFts5Phrase(query.queryText) : query.queryText;
@@ -368,10 +375,9 @@ async function retrieveCore(db: Database, ctx: RetrieveContext, query: Retrieval
     tookMs: sinceStep(),
   });
 
-  // Build the candidate set. When Step 2 ran, the candidates are exactly the
-  // vector-selected rows (BM25 only re-scored them) — a BM25-only hit never
-  // enters a hybrid+vector result. When Step 2 was skipped, the BM25 hits are
-  // the candidate set.
+  // Build the candidate set: the union of the vector-selected rows (when
+  // Step 2 ran) and the BM25 hits (when Step 3 ran). A candidate found by only
+  // one branch carries a null score component for the other.
   const candidateIds = new Set<string>();
   if (vectorCanRun) {
     for (const r of step2Rows) candidateIds.add(r.assertion_id);
@@ -478,8 +484,20 @@ async function retrieveCore(db: Database, ctx: RetrieveContext, query: Retrieval
 
   // Step 5: Rank with deterministic tie-breaking
   //   (score DESC, validFrom DESC, createdAt ASC, id ASC).
-  const ranked = candidates.map((c, i) => ({ ...c, score: scores[i] ?? 0 }));
-  const firstStageSort = (a: (typeof ranked)[number], b: (typeof ranked)[number]): number => {
+  type RankedCandidate = (typeof candidates)[number] & {
+    score: number;
+    firstStageScore: number;
+    rerankScore?: number;
+  };
+  // `score` is the ordering score. It starts as the first-stage score and is
+  // replaced by the reranker score for every candidate a reranker scores;
+  // `firstStageScore` keeps the original for the `scores` breakdown.
+  const ranked: RankedCandidate[] = candidates.map((c, i) => ({
+    ...c,
+    score: scores[i] ?? 0,
+    firstStageScore: scores[i] ?? 0,
+  }));
+  const byScoreThenTuple = (a: RankedCandidate, b: RankedCandidate): number => {
     if (b.score !== a.score) return b.score - a.score;
     if (b.s1.valid_from !== a.s1.valid_from) return b.s1.valid_from - a.s1.valid_from;
     if (a.assertion.createdAt !== b.assertion.createdAt) {
@@ -487,7 +505,7 @@ async function retrieveCore(db: Database, ctx: RetrieveContext, query: Retrieval
     }
     return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
   };
-  ranked.sort(firstStageSort);
+  ranked.sort(byScoreThenTuple);
 
   const reranker = query.reranker === null ? undefined : query.reranker ?? ctx.globalReranker;
   const rerankCount = reranker ? Math.min(query.rerankCandidateLimit ?? limit * OVERSAMPLE_MULTIPLIER, ranked.length) : 0;
@@ -530,13 +548,19 @@ async function retrieveCore(db: Database, ctx: RetrieveContext, query: Retrieval
         );
       }
     }
-    const firstStageOrder = new Map(rerankPool.map((c, i) => [c.id, i]));
-    const rerankedPool = rerankPool.map((c, i) => ({ ...c, rerankScore: rerankScores[i] ?? 0 }));
-    rerankedPool.sort((a, b) => {
-      if (b.rerankScore !== a.rerankScore) return b.rerankScore - a.rerankScore;
-      return (firstStageOrder.get(a.id) ?? 0) - (firstStageOrder.get(b.id) ?? 0);
+    // The reranker score becomes the ordering score. Ties fall under the same
+    // determinism tuple as the first stage (validFrom DESC, createdAt ASC,
+    // id ASC), so reranked output is reproducible.
+    const rerankedPool: RankedCandidate[] = rerankPool.map((c, i) => {
+      const rerankScore = rerankScores[i] ?? 0;
+      return { ...c, score: rerankScore, rerankScore };
     });
-    ranked.splice(0, rerankCount, ...rerankedPool.map(({ rerankScore: _rerankScore, ...c }) => c));
+    rerankedPool.sort(byScoreThenTuple);
+    // Validation guarantees the pool covers `limit`, so every returned result
+    // comes from the reranked pool. Candidates beyond the pool are dropped
+    // from `ranked` rather than left behind with first-stage scores.
+    ranked.length = 0;
+    ranked.push(...rerankedPool);
   }
   debugStep(query, ctx.logger, 'rerank', {
     applied: rerankCount > 0,
@@ -549,6 +573,10 @@ async function retrieveCore(db: Database, ctx: RetrieveContext, query: Retrieval
   const results: RetrievedAssertion[] = topCandidates.map((c) => ({
     ...c.candidate.assertion,
     score: c.score,
+    scores:
+      c.rerankScore === undefined
+        ? { firstStage: c.firstStageScore }
+        : { firstStage: c.firstStageScore, rerank: c.rerankScore },
     scoreComponents: {
       semanticDistance: c.candidate.semanticDistance,
       bm25Score: c.candidate.bm25Score,
