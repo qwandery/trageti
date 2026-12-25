@@ -1,0 +1,75 @@
+{
+  "name": "trageti-embed-openai-compatible",
+  "version": "0.1.0-alpha.0",
+  "description": "OpenAI-compatible /v1/embeddings adapter for trageti. Loopback-only by default, zero runtime dependencies, no content in errors.",
+  "type": "module",
+  "license": "MIT",
+  "author": "Qwandery Inc.",
+  "engines": {
+    "node": ">=22"
+  },
+  "sideEffects": false,
+  "publishConfig": {
+    "tag": "alpha"
+  },
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    }
+  },
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json",
+    "lint": "eslint src test",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
+  },
+  "peerDependencies": {
+    "trageti": ">=0.4.2-alpha.0"
+  },
+  "peerDependenciesMeta": {
+    "trageti": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.4",
+    "@types/node": "^20.14.0",
+    "@vitest/coverage-v8": "^2.0.0",
+    "eslint": "^9.9.0",
+    "eslint-config-prettier": "^9.1.0",
+    "prettier": "^3.3.0",
+    "tsup": "^8.2.0",
+    "typescript": "^5.5.0",
+    "typescript-eslint": "^8.3.0",
+    "vitest": "^2.0.0"
+  },
+  "keywords": [
+    "trageti",
+    "embeddings",
+    "openai-compatible",
+    "llama.cpp",
+    "local-first"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/qwandery/trageti.git",
+    "directory": "packages/trageti-embed-openai-compatible"
+  },
+  "homepage": "https://github.com/qwandery/trageti#readme"
+}
