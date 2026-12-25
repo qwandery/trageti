@@ -109,7 +109,7 @@ interface MetricEntry {
   kind: 'incr' | 'observe';
   name: string;
   value?: number;
-  fields?: Record<string, string | number>;
+  fields?: Record<string, string | number> | undefined;
 }
 
 const logs: LogEntry[] = [];
@@ -357,7 +357,7 @@ async function runScenario(): Promise<void> {
     await store.getTemporalSnapshot({ namespace: NS, atPosition: 6 });
     await store.getEntityHistory(NS, 'entity-1');
     await store.getEntityTrajectory(NS, 'entity-1');
-    await store.getAssertions(NS, ['a-1', 'a-2']);
+    await store.getAssertions(NS, { includeSuperseded: true });
     await store.getStats(NS);
   });
 
