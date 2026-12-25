@@ -48,8 +48,19 @@ The 10k baseline currently tracks recall and database size only, which do not de
 
 `.github/workflows/bench.yml` runs 10k on every pull request, 100k nightly and 1M weekly, on the same runner class.
 
+## Measured so far
+
+One development container (Linux x64, shared CPU), 384 dimensions, default candidate pool. Full results are in `bench/baselines/*.reference.json`.
+
+| Assertions | Keyword p50 | Vector p50 | Hybrid p50 | Vector p50 before the nearest-neighbour path |
+| ---------- | ----------- | ---------- | ---------- | -------------------------------------------- |
+| 10,000     | 1.4 ms      | 11 ms      | 11 ms      | 80 ms                                        |
+| 100,000    | 12 ms       | 111 ms     | 99 ms      | 830 ms                                       |
+
+Recall against exhaustive scoring was the same before and after the nearest-neighbour path at both sizes, as it should be: the two paths return the same candidates. At 100,000 assertions the default pool agrees with exhaustive scoring on 0.39 of the top 10 for vector queries and 0.20 for hybrid ones; `candidatePoolSize` is the control for that.
+
 ## Known limits
 
-- **Vector search cost still grows with the namespace.** The nearest-neighbour query examines every vector in the namespace's table. It is exact, and several times faster than the earlier full scan: about 11 ms against 80 ms at 10,000 assertions with 384 dimensions on the reference machine. There is no approximate index.
+- **Vector search cost still grows with the namespace.** The nearest-neighbour query examines every vector in the namespace's table. It is exact, and about seven times faster than the earlier full scan. There is no approximate index.
 - **A namespace created before the nearest-neighbour path was added keeps the full scan** until it is reindexed with the staging-swap strategy.
 - The 1M size has not been run yet.

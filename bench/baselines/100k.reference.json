@@ -1,0 +1,71 @@
+{
+  "note": "Reference measurements from one development container (Linux x64, shared CPU, other jobs running). 20 queries. Not a baseline and not a published target.",
+  "recorded": "2026-12-25",
+  "dataset": {
+    "size": 100000,
+    "dimension": 384,
+    "seed": 20261225,
+    "episodeCount": 5000,
+    "assertionsPerEpisode": 20,
+    "topics": 64,
+    "fingerprint": "a528594447318c4fc007b4814a47c2d2797db7e0d35405fb53b09818a2ff32da"
+  },
+  "environment": {
+    "node": "v22.23.5",
+    "platform": "linux",
+    "arch": "x64"
+  },
+  "options": {
+    "candidatePoolSize": null
+  },
+  "counts": {
+    "assertions": 100000,
+    "indexed": 100000,
+    "reindexed": 100000,
+    "queries": 20
+  },
+  "metrics": {
+    "ingest": {
+      "assertionsPerSecond": 5664,
+      "seconds": 17.655
+    },
+    "index": {
+      "vectorsPerSecond": 5054.3,
+      "seconds": 19.785
+    },
+    "latencyMs": {
+      "bm25": {
+        "p50": 12.285,
+        "p95": 36.647
+      },
+      "vector": {
+        "p50": 110.534,
+        "p95": 155.865
+      },
+      "hybrid": {
+        "p50": 99.278,
+        "p95": 147.175
+      },
+      "hybridRerank": {
+        "p50": 102.006,
+        "p95": 191.269
+      },
+      "trajectory": {
+        "p50": 105.951,
+        "p95": 145.297
+      }
+    },
+    "recallAt10": {
+      "bm25": 0.84,
+      "vector": 0.385,
+      "hybrid": 0.2,
+      "trajectory": 0.2,
+      "vectorVsCosineOracle": 1
+    },
+    "reindex": {
+      "seconds": 4.706,
+      "vectorsPerSecond": 21251.5
+    },
+    "dbSizeBytes": 366125056
+  }
+}
