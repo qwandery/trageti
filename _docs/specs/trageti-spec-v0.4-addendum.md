@@ -1,23 +1,23 @@
 ---
-id: TRG-SPEC-0.4-ADDENDUM-DRAFT
-title: trageti Spec v0.3 Rev2 — v0.4.x Addendum (Draft)
-status: draft
+id: TRG-SPEC-0.4-ADDENDUM
+title: trageti Spec v0.3 Rev2 — v0.4.x Addendum
+status: accepted
 owner: Qwandery, Inc. (trageti maintainers)
-version: 0.3.0
-last-reviewed: 2026-12-11
+version: 1.0.0
+last-reviewed: 2026-12-25
 supersedes: []
 ---
 
-# trageti Spec Addendum for the 0.4.x Line (Draft)
+# trageti Spec Addendum for the 0.4.x Line
 
-**This draft does not take effect until the owner approves it.** Until then `_docs/specs/trageti-spec-v0.3-rev2.md` remains the only authoritative contract and nothing in this file is normative. It does not modify rev2, `trageti-spec-v0.3-verification.md` or README. The same planning branch separately rewrote `AGENTS.md` and `CLAUDE.md` under owner decision D-08 (§11). On approval the maintainers promote it to `_docs/specs/trageti-spec-v0.4-addendum.md` and apply §10 as a separate, owner-approved change (roadmap requirements TRG-T0-001 through TRG-T0-007).
+**Accepted by the owner on 2026-12-25.** This addendum is part of the active contract. It documents behaviour as implemented in the 0.4.x line that rev2 does not describe, and it overrides rev2 where the two conflict. Where a clause documents a known defect, the 1.0 amendment item named there supersedes it.
 
 ## 1. Scope and precedence
 
 1. This addendum documents behaviour **as implemented** in package `0.4.2-alpha.0` (repository HEAD `f4f7537`, `package.json:3`) that rev2 does not describe. Rev2 states the implemented package is `0.4.0-rev.0` (`rev2:5`); the 0.4.1-alpha.0, 0.4.1-alpha.1 and 0.4.2-alpha.0 changes (`CHANGELOG.md`, `.changeset/alpha-one-release.md`, `.changeset/alpha-two-release.md`) are covered here.
 2. Precedence on approval: this addendum, then rev2, then `trageti-spec-v0.3.md`. Where this addendum and rev2 conflict, this addendum wins (ADD-01).
 3. Clause labels `ADD-NN` are local to this document and are not requirement IDs. MUST/MUST NOT/SHOULD/MAY follow RFC 2119.
-4. Where implemented behaviour is a known defect, the clause says so and names the amendment item in `trageti-spec-v1.0-amendment-draft.md` that supersedes it. Documenting a defect here does not endorse it.
+4. Where implemented behaviour is a known defect, the clause says so and names the amendment item in `trageti-spec-v1.0-amendment.md` that supersedes it. Documenting a defect here does not endorse it.
 5. Contract Scope (rev2 "Contract Scope") applies unchanged: everything below that adds a typed interface, error code, log code or migration is public contract once approved.
 
 | Clause | Statement                                                                                                                                |
@@ -182,11 +182,11 @@ The pointer edits originally proposed here were replaced by the owner's decision
 
 ## 12. Approval record
 
-| Field           | Value            |
-| --------------- | ---------------- |
-| Approved by     | not yet approved |
-| Date            | not yet approved |
-| Applied to spec | not yet applied  |
+| Field           | Value                                                                                                                                                                            |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Approved by     | Owner                                                                                                                                                                            |
+| Date            | 2026-12-25                                                                                                                                                                       |
+| Applied to spec | Applied as a standing addendum. `_docs/specs/README.md` lists it in the active contract. A single consolidated spec text is produced for the first release candidate (phase T5). |
 
 ## Change log
 
@@ -195,3 +195,4 @@ The pointer edits originally proposed here were replaced by the owner's decision
 | 0.1.0   | 2026-12-07 | Initial draft covering package 0.4.2-alpha.0 as implemented at `f4f7537`.                                                   |
 | 0.2.0   | 2026-12-08 | §11 replaced: agent docs are now version-agnostic and defer to `_docs/specs/README.md` (D-08).                              |
 | 0.3.0   | 2026-12-11 | Scope note corrected: this branch did rewrite `AGENTS.md` and `CLAUDE.md` (D-08). Decision references use trageti IDs only. |
+| 1.0.0   | 2026-12-25 | Accepted by the owner (TRG-T0-001). Renamed from the draft file.                                                            |

@@ -3,7 +3,7 @@ id: TRG-GUIDE-SQLCIPHER
 title: SQLCipher compatibility profile
 status: draft
 owner: trageti maintainers
-version: 0.1.0
+version: 0.2.0
 last-reviewed: 2026-12-25
 supersedes: []
 ---
@@ -38,12 +38,19 @@ trageti does not encrypt anything and does not handle key material (invariant IN
 
 ```ts
 import Database from 'better-sqlite3-multiple-ciphers';
+import * as sqliteVec from 'sqlite-vec';
 import { TragetiStore } from 'trageti';
 
 const db = new Database('/path/to/clinical.db'); // a file; see "Unsupported cases"
 db.pragma("cipher = 'sqlcipher'"); // first statements: cipher, then key
 db.pragma('legacy = 4');
 db.pragma(`key = '${hostKeyFromYourKeyStore}'`); // the host's key handling; trageti never sees it
+
+// The connection is yours: trageti does not change its settings or load
+// extensions into it. Set what trageti relies on yourself.
+db.pragma('journal_mode = WAL'); // needed for more than one process
+db.pragma('busy_timeout = 5000');
+sqliteVec.load(db); // needed for vector namespaces
 
 const store = await TragetiStore.create({
   database: db,
@@ -54,7 +61,7 @@ const store = await TragetiStore.create({
 });
 ```
 
-trageti then sets WAL, busy timeout and foreign keys on the handle and loads `sqlite-vec` into it.
+trageti does not prepare a connection the host opened (owner decision D-16): it leaves the journal mode, busy timeout and temp store as they are, and loads no extension. The connection verifier turns on foreign-key enforcement, which trageti requires. To have trageti apply its usual preparation instead, pass `prepare: {}` (or specific options) to `TragetiStore.create`.
 
 ## Tested driver and version pairs
 
@@ -86,12 +93,13 @@ Other platforms, Node versions and other drivers are **unverified**. The CI job 
 - **The driver's `db.backup()`.** With `better-sqlite3-multiple-ciphers` 13.2.0, `backup()` on a keyed source rejects with "backup is not supported with incompatible source and target databases", because the wrapper opens the target without the key. Use `VACUUM INTO '<path>'` instead; the copy is encrypted with the same key (verified). A newer driver may fix this; the profile test that pins the failure will then fail and this guide must be updated.
 - **Wrong key surfaces at the first statement.** Opening with a wrong or missing key fails with "file is not a database" at the first statement that reads the file, which in the example above is the first pragma trageti or the host runs. Verified.
 - **Network filesystems.** SQLite WAL mode requires shared memory between processes on one host and is not reliable on network filesystems. This is a general SQLite property, not specific to encryption. **Unverified here** (not tested).
-- **Drivers without `loadExtension`.** `sqlite-vec` cannot be loaded; use vectorless (BM25-only) namespaces with `prepare: { loadSqliteVec: false }`. Vectorless operation is tested on the plain driver only; the keyed run of it is **unverified** apart from the shared suite run.
+- **Drivers without `loadExtension`.** `sqlite-vec` cannot be loaded; use vectorless (BM25-only) namespaces and do not load the extension. Vectorless operation is tested on the plain driver only; the keyed run of it is **unverified** apart from the shared suite run.
 - **Mixed drivers in one process.** In one test run the plain `better-sqlite3` and the fork were loaded into the same Node process and the process crashed intermittently with `free(): invalid pointer` (it did not reproduce in a standalone script that loaded both). The cause is **unconfirmed**. `npm run test:sqlcipher` therefore runs one process per test file. Hosts should load a single SQLite driver per process.
 - **Other cipher schemes** (the fork's default ChaCha20, AES variants) are **unverified**; the tested configuration is `cipher = 'sqlcipher'`, `legacy = 4`.
 
 ## Change log
 
-| Version | Date       | Change        |
-| ------- | ---------- | ------------- |
-| 0.1.0   | 2026-12-25 | Initial draft |
+| Version | Date       | Change                                                                                              |
+| ------- | ---------- | --------------------------------------------------------------------------------------------------- |
+| 0.1.0   | 2026-12-25 | Initial draft                                                                                       |
+| 0.2.0   | 2026-12-25 | Host example and text updated for decision D-16: trageti does not prepare a host-opened connection. |

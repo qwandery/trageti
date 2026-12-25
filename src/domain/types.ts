@@ -901,7 +901,20 @@ export interface CreateStoreOptions extends TragetiStoreOptions {
   /** Filename to open a new better-sqlite3 database, OR an existing Database
    *  instance to wrap. */
   database: string | Database;
-  /** Forwarded to prepareDatabase() when `database` is a string. */
+  /**
+   * Connection preparation (WAL journal mode, busy timeout, temp store,
+   * loading `sqlite-vec`, extra pragmas).
+   *
+   * - `database` is a path: always applied, with defaults for anything unset.
+   * - `database` is a connection the host opened: applied **only** when this
+   *   option is supplied. Without it trageti changes none of those settings
+   *   and loads no extension into the host's connection. The host is then
+   *   responsible for WAL mode (needed for multi-process use), a busy
+   *   timeout, and loading `sqlite-vec` if it uses vector namespaces.
+   *
+   * In both cases the connection verifier requires foreign-key enforcement
+   * and turns it on if it is off; see `ConnectionVerifier`.
+   */
   prepare?: PrepareDatabaseOptions;
   /**
    * When true, `database` must be a connection the host has already opened;

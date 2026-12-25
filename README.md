@@ -2,6 +2,8 @@
 
 Temporally-aware retrieval-augmented generation over SQLite.
 
+> **Pre-release.** trageti has not reached 1.0. The API and the on-disk format can still change between pre-release versions. npm's `latest` tag currently points at an alpha only because no stable version exists yet; install a specific version or the `alpha` tag, and pin it.
+
 Package `0.4.2-alpha.0` is the alpha release for the revised v0.4.1 review remediation line.
 
 `trageti` stores, indexes, and retrieves _episodic assertions_ — discrete, typed claims with explicit validity windows — with retrieval that respects temporal position as a first-class constraint alongside semantic similarity and full-text matching.
@@ -142,6 +144,10 @@ database handle determines what `close()` does:
   closes it.
 - `create({ database: existingDb })` — the caller owns the handle; `close()`
   leaves it open. Pass `closeDatabaseOnStoreClose: true` to delegate closing.
+  trageti does not change the connection's journal mode, busy timeout or temp
+  store, and does not load `sqlite-vec` into it. Configure those yourself, or
+  pass `prepare: { ... }` to have trageti apply them. The connection verifier
+  still turns on foreign-key enforcement, which trageti requires.
 
 The low-level path remains available for callers that already manage a
 `Database`:

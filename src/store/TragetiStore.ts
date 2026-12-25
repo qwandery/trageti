@@ -245,7 +245,14 @@ export class TragetiStore {
         'CreateStoreOptions',
       );
     }
-    const db = prepareDatabase(options.database, options.prepare);
+    // A connection the host opened belongs to the host: its journal mode, busy
+    // timeout, temp store and loaded extensions are left exactly as they are,
+    // unless the host asks for preparation by passing `prepare`. Settings are
+    // applied by default only to a database trageti opens itself.
+    const db =
+      typeof options.database === 'string' || options.prepare !== undefined
+        ? prepareDatabase(options.database, options.prepare)
+        : options.database;
     const store = new TragetiStore(db, options, {
       closeDatabaseOnStoreClose: options.closeDatabaseOnStoreClose ?? typeof options.database === 'string',
     });

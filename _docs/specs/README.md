@@ -3,8 +3,8 @@ id: TRG-SPECS-INDEX
 title: trageti Specification Index
 status: accepted
 owner: trageti maintainers
-version: 1.0.1
-last-reviewed: 2026-12-11
+version: 1.1.0
+last-reviewed: 2026-12-25
 supersedes: []
 ---
 
@@ -14,22 +14,19 @@ This file is the **only** place that names the active trageti contract. Agent gu
 
 ## Active contract
 
-| Role                | Document                                                                 | Notes                                                                                                            |
-| ------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
-| Active contract     | [`trageti-spec-v0.3-rev2.md`](trageti-spec-v0.3-rev2.md)                 | Authoritative for behaviour, public API, schema, error codes and log codes.                                      |
-| Verification matrix | [`trageti-spec-v0.3-verification.md`](trageti-spec-v0.3-verification.md) | Maps invariants to implementation and tests. It is stale against the 0.4.x line until the refresh in TRG-T0-002. |
-| Migration guide     | [`../migration-v0.2-to-v0.3.md`](../migration-v0.2-to-v0.3.md)           | Consumer migration guidance.                                                                                     |
+| Role                                                  | Document                                                                 | Notes                                                                                                                                           |
+| ----------------------------------------------------- | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Active contract                                       | [`trageti-spec-v0.3-rev2.md`](trageti-spec-v0.3-rev2.md)                 | Authoritative for behaviour, public API, schema, error codes and log codes.                                                                     |
+| Addendum (accepted 2026-12-25)                        | [`trageti-spec-v0.4-addendum.md`](trageti-spec-v0.4-addendum.md)         | Documents the 0.4.x behaviour that rev2 does not describe. Overrides rev2 on conflict.                                                          |
+| 1.0 amendment (accepted 2026-12-25, applied as built) | [`trageti-spec-v1.0-amendment.md`](trageti-spec-v1.0-amendment.md)       | Items A-01 to A-20. An item is contract once its §11 status is "Implemented". Overrides the addendum and rev2 on conflict.                      |
+| Verification matrix                                   | [`trageti-spec-v0.3-verification.md`](trageti-spec-v0.3-verification.md) | Maps invariants and every error code, log code and metric name to implementation and tests. Kept complete by `test/unit/contract-docs.test.ts`. |
+| Migration guide                                       | [`../migration-v0.2-to-v0.3.md`](../migration-v0.2-to-v0.3.md)           | Consumer migration guidance.                                                                                                                    |
 
-**Precedence.** An accepted addendum or amendment overrides the active contract wherever the two conflict. The active contract in turn overrides superseded versions.
+**Precedence.** Implemented amendment items, then the addendum, then rev2, then superseded versions.
 
 ## Drafts awaiting acceptance
 
-Drafts are **not** contract. When a draft is accepted, move its row to "Active contract" and record the acceptance in its change log.
-
-| Document                                                                       | Scope                                      | Status                          |
-| ------------------------------------------------------------------------------ | ------------------------------------------ | ------------------------------- |
-| [`trageti-spec-v0.4-addendum-draft.md`](trageti-spec-v0.4-addendum-draft.md)   | Folds the 0.4.x surfaces into the contract | draft; acceptance is TRG-T0-001 |
-| [`trageti-spec-v1.0-amendment-draft.md`](trageti-spec-v1.0-amendment-draft.md) | 1.0 changes A-01 to A-20                   | draft                           |
+None. A single consolidated spec text is produced for the first release candidate (phase T5).
 
 ## Historical (do not implement from these)
 
@@ -51,3 +48,4 @@ Drafts are **not** contract. When a draft is accepted, move its row to "Active c
 | ------- | ---------- | --------------------------------------------------------------------------------------------------------------------- |
 | 1.0.0   | 2026-12-08 | Created as the single source naming the active contract (owner decision D-08: agent guidance stays version-agnostic). |
 | 1.0.1   | 2026-12-11 | Amendment draft row now lists A-01 to A-20. Decision reference uses the trageti ID D-08.                              |
+| 1.1.0   | 2026-12-25 | The 0.4 addendum and the 1.0 amendment are accepted and listed in the active contract.                                |

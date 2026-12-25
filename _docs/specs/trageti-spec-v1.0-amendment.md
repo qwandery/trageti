@@ -1,16 +1,16 @@
 ---
-id: TRG-SPEC-1.0-AMEND-DRAFT
+id: TRG-SPEC-1.0-AMENDMENT
 title: trageti Spec 1.0 Amendment (Draft) — Proposed Normative Changes from T1/T2
-status: draft
+status: accepted
 owner: Qwandery, Inc. (trageti maintainers)
-version: 0.3.0
+version: 1.0.0
 last-reviewed: 2026-12-25
 supersedes: []
 ---
 
-# trageti 1.0 Amendment Draft
+# trageti 1.0 Amendment
 
-**This draft does not take effect until the owner approves it.** It proposes normative changes to `_docs/specs/trageti-spec-v0.3-rev2.md` as extended by `trageti-spec-v0.4-addendum-draft.md`. Per AGENTS.md "Sources of truth", no code, exported type, test, README, `_docs/migration-v0.2-to-v0.3.md`, CHANGELOG or verification-matrix change may diverge from the spec: each item below therefore lists the affected surfaces that must change in the same change set once the owner approves.
+**Accepted by the owner on 2026-12-25, to be applied as each item is built.** An item is part of the active contract once §11 marks it implemented; until then it states the intended 1.0 behaviour and the earlier contract still describes the code. It amends `_docs/specs/trageti-spec-v0.3-rev2.md` as extended by `trageti-spec-v0.4-addendum.md`, and overrides both where they conflict.
 
 Source plan: `_docs/plans/trageti-1.0-roadmap.md` (TRG-PLAN-1.0). Roadmap requirement IDs are cited as references only. Evidence uses `src/` paths at HEAD `f4f7537`.
 
@@ -42,7 +42,7 @@ Source plan: `_docs/plans/trageti-1.0-roadmap.md` (TRG-PLAN-1.0). Roadmap requir
 | A-17 Runtime floor                                | Tighten         | T3    | D-05 (accepted)                  |
 | A-18 Contract freeze and log-field classification | Governance, Add | T2    | none                             |
 | A-19 1.0 stabilization criteria                   | Governance      | T4/T5 | D-04 (accepted: B, C backstop)   |
-| A-20 Erasure hygiene                              | Tighten, Add    | T2    | open (see item)                  |
+| A-20 Erasure hygiene                              | Tighten, Add    | T2    | D-09, D-10 (decided)             |
 
 Owner decisions recorded 2026-12-08:
 
@@ -318,11 +318,27 @@ New questions raised by the 1.0 planning and tracked, not resolved here: relevan
 3. Code lands phase by phase under the roadmap, each commit scoped as `v1.0 phase N: <summary>` style with focused tests and a green coverage gate (95/95/95/85).
 4. Security-sensitive items (A-13, A-14, A-15 key-pragma rejection, A-16 adapter network guard) receive a security review record before merge.
 
-## 11. Approval record
+## 11. Approval and implementation record
 
-| Item       | Approved by      | Date             | Notes                                                                                |
-| ---------- | ---------------- | ---------------- | ------------------------------------------------------------------------------------ |
-| A-01..A-20 | not yet reviewed | not yet reviewed | Draft only. Owner decisions D-01..D-08 (2026-12-08) settle direction, not item text. |
+Accepted by the owner on 2026-12-25 with the instruction to apply each item as it is built. "Implemented" means the behaviour is in the code with tests, and the item is contract. Evidence is in `_docs/reviews/trageti-v1.0-findings-closure.md` and the verification matrix.
+
+| Item             | Status on 2026-12-25 | Notes                                                                                                             |
+| ---------------- | -------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| A-01, A-02, A-04 | Implemented          | Phase T1.                                                                                                         |
+| A-03             | Pending              | Missing-origin traversal results.                                                                                 |
+| A-05, A-06       | Implemented          | Decision D-01.                                                                                                    |
+| A-07             | Implemented          | Reranker deadline and failure mode.                                                                               |
+| A-08             | Implemented          | `explain()` parity.                                                                                               |
+| A-09, A-10       | Implemented          | `idPolicy`, `crossNamespaceLinks`.                                                                                |
+| A-11             | Implemented          | Decision D-12. Built as a top-level `existsIn` field; see the item.                                               |
+| A-12             | Implemented          | `where` filters and `extensions` on assertion write.                                                              |
+| A-13, A-14       | Implemented          | `_docs/adr/0002-multi-process-write-coordination.md`.                                                             |
+| A-15             | Implemented          | `_docs/guides/sqlcipher-profile.md`; `requireHostHandle` (D-11); host-opened connections are not prepared (D-16). |
+| A-16             | Implemented          | `_docs/adr/0001-embedding-adapter-packaging.md`.                                                                  |
+| A-17             | Pending              | Node `>=22` floor; phase T3.                                                                                      |
+| A-18             | Partly implemented   | Contract snapshot and log-sensitivity canary are in place. The API report is pending.                             |
+| A-19             | Accepted             | Governance; applies at T4 and T5. Beta after T2 and RC at T5 (D-15).                                              |
+| A-20             | Implemented          | Decisions D-09 and D-10.                                                                                          |
 
 ## Change log
 
@@ -331,3 +347,4 @@ New questions raised by the 1.0 planning and tracked, not resolved here: relevan
 | 0.1.0   | 2026-12-07 | Initial draft: items A-01..A-19, rev2 Open Question resolutions, compatibility summary.                                                                                                                                                                                                                           |
 | 0.2.0   | 2026-12-11 | Recorded owner decisions D-01..D-08; A-17 records the `>=22` floor (D-05); A-19 decided (D-04). Added A-20 (erasure hygiene). A-18 covers error messages. Open owner decisions marked on A-11, A-15 and A-20. Downstream program references replaced by neutral wording. Agent-doc references point to AGENTS.md. |
 | 0.3.0   | 2026-12-25 | Recorded D-09 to D-12: A-11 required for 1.0; A-20 helper owned by trageti and called by the host, no lock override; A-15 opt-in `requireHostHandle`.                                                                                                                                                             |
+| 1.0.0   | 2026-12-25 | Accepted by the owner, applied as built (TRG-T2-033). §11 records the implementation status of each item. Renamed from the draft file.                                                                                                                                                                            |

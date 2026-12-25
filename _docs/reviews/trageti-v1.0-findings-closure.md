@@ -3,7 +3,7 @@ id: TRG-REV-CLOSURE
 title: trageti 1.0 Findings Closure Record
 status: draft
 owner: trageti maintainers
-version: 0.2.0
+version: 0.3.0
 last-reviewed: 2026-12-25
 supersedes: []
 ---
@@ -88,11 +88,11 @@ Commits are on branch `claude/delve-trageti-cairn-roadmap-a9rnou`.
 
 ### Found during T2
 
-| Finding                                                                                                                                                                                                            | Disposition | Evidence                                                                  |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------- | ------------------------------------------------------------------------- |
-| Re-embedding an already indexed assertion failed with a raw `UNIQUE constraint` error (`indexAssertion`, `indexBatch`, in-place reindex), because vec0 tables do not honour `INSERT OR REPLACE`.                   | **Closed**  | Commit `13cbdd1`; `test/integration/reindex-existing-embeddings.test.ts`. |
-| `TragetiStore.create()` applies `journal_mode`, `busy_timeout` and `temp_store` to a handle the host opened, and loads `sqlite-vec` into it. A host that manages its own connection settings has them overwritten. | Open        | To be decided with the SQLCipher profile (TRG-T2-018).                    |
-| A constraint failure on an assertion write that was not a duplicate ID was reported as "already exists".                                                                                                           | **Closed**  | Commit `4f41845`.                                                         |
+| Finding                                                                                                                                                                                          | Disposition                | Evidence                                                                                                                    |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Re-embedding an already indexed assertion failed with a raw `UNIQUE constraint` error (`indexAssertion`, `indexBatch`, in-place reindex), because vec0 tables do not honour `INSERT OR REPLACE`. | **Closed**                 | Commit `13cbdd1`; `test/integration/reindex-existing-embeddings.test.ts`.                                                   |
+| `TragetiStore.create()` applied `journal_mode`, `busy_timeout` and `temp_store` to a handle the host opened, and loaded `sqlite-vec` into it.                                                    | **Closed** (decision D-16) | A host-opened connection is prepared only when the host passes `prepare`. `test/integration/host-handle-untouched.test.ts`. |
+| A constraint failure on an assertion write that was not a duplicate ID was reported as "already exists".                                                                                         | **Closed**                 | Commit `4f41845`.                                                                                                           |
 
 ## 3. Registry state (TRG-T0-006)
 
@@ -116,7 +116,8 @@ Either one changes the public registry or the public README, so the owner decide
 
 ## Change log
 
-| Version | Date       | Change                                                     |
-| ------- | ---------- | ---------------------------------------------------------- |
-| 0.1.0   | 2026-12-25 | Initial record after phases T0 and T1.                     |
-| 0.2.0   | 2026-12-25 | Added the phase T2 status and the findings made during T2. |
+| Version | Date       | Change                                                                             |
+| ------- | ---------- | ---------------------------------------------------------------------------------- |
+| 0.1.0   | 2026-12-25 | Initial record after phases T0 and T1.                                             |
+| 0.2.0   | 2026-12-25 | Added the phase T2 status and the findings made during T2.                         |
+| 0.3.0   | 2026-12-25 | SQLCipher batch done; addendum and amendment accepted; host-handle finding closed. |
