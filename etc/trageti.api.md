@@ -771,7 +771,7 @@ export interface PathOptions {
     toAssertionId: string;
 }
 
-// @public (undocumented)
+// @public
 export function prepareDatabase(source: string | Database, options?: PrepareDatabaseOptions): Database;
 
 // @public (undocumented)
@@ -782,6 +782,7 @@ export interface PrepareDatabaseOptions {
     loadSqliteVec?: boolean;
     // (undocumented)
     pragmas?: Record<string, string | number>;
+    sqliteVecPath?: string;
     tempStore?: 'DEFAULT' | 'FILE' | 'MEMORY';
 }
 

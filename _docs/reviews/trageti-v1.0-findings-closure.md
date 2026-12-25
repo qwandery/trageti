@@ -3,7 +3,7 @@ id: TRG-REV-CLOSURE
 title: trageti 1.0 Findings Closure Record
 status: draft
 owner: trageti maintainers
-version: 0.3.0
+version: 0.4.0
 last-reviewed: 2026-12-25
 supersedes: []
 ---
@@ -94,6 +94,29 @@ Commits are on branch `claude/delve-trageti-cairn-roadmap-a9rnou`.
 | `TragetiStore.create()` applied `journal_mode`, `busy_timeout` and `temp_store` to a handle the host opened, and loaded `sqlite-vec` into it.                                                    | **Closed** (decision D-16) | A host-opened connection is prepared only when the host passes `prepare`. `test/integration/host-handle-untouched.test.ts`. |
 | A constraint failure on an assertion write that was not a duplicate ID was reported as "already exists".                                                                                         | **Closed**                 | Commit `4f41845`.                                                                                                           |
 
+## 2b. Phase T3 status (2026-12-25)
+
+"Written, not run" means the workflow or job exists in the repository but has not executed, because this work was done without access to GitHub Actions. Each must be seen green before T3 exits.
+
+| Status                                     | Requirement      | Evidence                                                                                                                                                                                         |
+| ------------------------------------------ | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Written, not run                           | TRG-T3-001, -003 | `.github/workflows/ci.yml` job `test`: Linux, macOS arm64 and Windows, Node 22 and 24. The suites have only ever run on Linux x64.                                                               |
+| Written, not run                           | TRG-T3-002       | `ci.yml` job `musl` (Alpine), with a keyword-only path if `sqlite-vec` has no musl build.                                                                                                        |
+| Done                                       | TRG-T3-004       | `engines.node >=22.0.0`; tsup target `node22`; `test/unit/platform-guards.test.ts`; `_docs/migration-to-1.0.md`.                                                                                 |
+| Written, not run                           | TRG-T3-005       | `ci.yml` job `prebuilds`.                                                                                                                                                                        |
+| Written, not run                           | TRG-T3-006       | `ci.yml` job `test` runs the packaged-artifact e2e on each OS.                                                                                                                                   |
+| Script verified on Linux; cross-OS not run | TRG-T3-007       | `scripts/portability-fixture.mjs` (create and verify pass on Linux); `ci.yml` jobs `portability-create` and `portability-verify`.                                                                |
+| Done; canary not run                       | TRG-T3-008       | Peer `sqlite-vec` is `^0.1.6`; `.github/workflows/sqlite-vec-canary.yml`.                                                                                                                        |
+| Done                                       | TRG-T3-009       | `test/unit/platform-guards.test.ts`. The allow-list names three files, including `src/pipeline/retrieve.ts`, which holds the vector candidate query. The upgrade path is in the migration guide. |
+| Done; matrix not run                       | TRG-T3-010       | Peer `better-sqlite3` is `>=11.0.0`; `ci.yml` job `better-sqlite3`.                                                                                                                              |
+| Done                                       | TRG-T3-011       | `prepareDatabase({ sqliteVecPath })`; `test/integration/sqlite-vec-path.test.ts`.                                                                                                                |
+| Guide written; smoke test open             | TRG-T3-012       | `_docs/guides/electron-tauri-sidecar.md`. The bundled-application smoke test on three operating systems has not been done.                                                                       |
+| Written, not run                           | TRG-T3-013       | `codeql.yml`, `dependency-review.yml`, `renovate.json`. Renovate and CodeQL also need enabling in the repository settings.                                                                       |
+| Done                                       | TRG-T3-014       | `scripts/check-audit.mjs` with dated waivers (`test/unit/check-audit.test.ts`); licence step in `ci.yml` job `package`.                                                                          |
+| Done                                       | TRG-T3-015       | `npm run check:package` (publint and are-the-types-wrong) passes.                                                                                                                                |
+| Written, not run                           | TRG-T3-016       | `publish.yml` declares `id-token: write`. Provenance can only be verified on a real pre-release.                                                                                                 |
+| Done                                       | TRG-T3-017       | `SECURITY.md`.                                                                                                                                                                                   |
+
 ## 3. Registry state (TRG-T0-006)
 
 Recorded on 2026-12-25 with `npm view trageti dist-tags versions --json`:
@@ -116,3 +139,4 @@ Recorded on 2026-12-25 with `npm view trageti dist-tags versions --json`:
 | 0.1.0   | 2026-12-25 | Initial record after phases T0 and T1.                                             |
 | 0.2.0   | 2026-12-25 | Added the phase T2 status and the findings made during T2.                         |
 | 0.3.0   | 2026-12-25 | SQLCipher batch done; addendum and amendment accepted; host-handle finding closed. |
+| 0.4.0   | 2026-12-25 | Added the phase T3 status. TRG-T2-031 done.                                        |

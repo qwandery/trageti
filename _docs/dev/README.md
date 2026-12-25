@@ -39,7 +39,7 @@ npm run build
 
 Requirements:
 
-- **Node.js >= 18** (the package targets Node 18; the CI matrix runs 18 / 20 / 22)
+- **Node.js >= 22** (the package targets Node 22; the CI matrix runs 22 and 24 on Linux, macOS and Windows)
 - **npm** (used for lockfile + scripts; pnpm/yarn untested)
 - A C++ toolchain for `better-sqlite3` native compilation (already on most dev machines; on Windows install Visual Studio Build Tools, on Linux install `build-essential`, on macOS the Xcode CLI tools)
 - `sqlite-vec` is an **optional** peer dependency. It is installed as a dev dependency so the integration suite can exercise the vector path. The library runs BM25-only without it.
@@ -452,7 +452,7 @@ CI runs all four. A change that fails any of them is blocked. Always pair an `es
 npm run build
 ```
 
-Outputs to `dist/`: `index.js` (ESM) + `index.cjs` (CJS), `index.d.ts` + `index.d.cts`, and source maps. Configured in `tsup.config.ts` — targets Node 18, `external: ['better-sqlite3']`, `dts: true`, cleans `dist/` first.
+Outputs to `dist/`: `index.js` (ESM) + `index.cjs` (CJS), `index.d.ts` + `index.d.cts`, and source maps. Configured in `tsup.config.ts` — targets Node 22, `external: ['better-sqlite3']`, `dts: true`, cleans `dist/` first.
 
 The `package.json#exports` map puts the `"types"` condition **first** within each branch (modern Node + TS resolution requirement). Don't reorder. `package.json#files` ships only `dist`, `README.md`, `LICENSE`, `CHANGELOG.md` — source does not ship to npm.
 
@@ -627,7 +627,7 @@ console.log(db.prepare('SELECT MAX(version) FROM trageti_schema_version').get())
 
 ### Reproducing a CI failure locally
 
-CI runs Node 18/20/22 on Ubuntu. To match:
+CI runs Node 22 and 24 on Linux, macOS and Windows. To match:
 
 ```bash
 nvm use 18

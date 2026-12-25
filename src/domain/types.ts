@@ -1070,6 +1070,16 @@ export type BetterSqlite3Options = BetterSqlite3ConstructorOptions;
 export interface PrepareDatabaseOptions {
   /** Default true. */
   loadSqliteVec?: boolean;
+  /**
+   * Absolute path to the `sqlite-vec` loadable extension (`vec0.so`,
+   * `vec0.dylib` or `vec0.dll`). Use it when the extension is bundled beside
+   * the application, for example in an Electron or Tauri sidecar, where the
+   * `sqlite-vec` npm package cannot resolve its own platform binary. The path
+   * must be absolute and the file must exist; otherwise a `ValidationError`
+   * is thrown before anything is loaded. Ignored when `loadSqliteVec` is
+   * false. Load only a file you ship: an extension runs native code.
+   */
+  sqliteVecPath?: string;
   /** Default 'WAL'. */
   journalMode?: 'WAL' | 'DELETE' | 'TRUNCATE' | 'PERSIST' | 'MEMORY' | 'OFF';
   /** Default 5000. */

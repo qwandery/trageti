@@ -34,7 +34,7 @@ retrieval.
 
 **Platform notes for sqlite-vec:**
 
-- Node.js >= 18 required
+- Node.js >= 22 required
 - Pre-built binaries ship for Linux x64, macOS (arm64 + x64), and Windows x64
 - For other platforms, see the [sqlite-vec documentation](https://alexgarcia.xyz/sqlite-vec)
 

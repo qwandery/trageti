@@ -6,91 +6,221 @@ on:
   pull_request:
     branches: [develop, main]
 
-jobs:
-  ci:
-    name: CI
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        node-version: [18.x, 20.x, 22.x]
+permissions:
+  contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Lint, typecheck and the full suites on every supported OS and Node line.
+  test:
+    name: Test (${{ matrix.os }}, Node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Linux x64 (glibc), macOS arm64, Windows x64.
+        os: [ubuntu-latest, macos-14, windows-latest]
+        node: [22, 24]
     steps:
       - uses: actions/checkout@v4
 
-      - name: Use Node.js ${{ matrix.node-version }}
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
-          node-version: ${{ matrix.node-version }}
+          node-version: ${{ matrix.node }}
           cache: npm
 
       - name: Install dependencies
         run: npm ci
 
-      - name: Check release metadata
+      - name: Release metadata
         run: npm run check:release
 
-      - name: Check formatting
+      - name: Formatting
         run: npm run format:check
 
       - name: Lint
         run: npm run lint
 
-      - name: Type check
+      - name: Typecheck
         run: npm run typecheck
-
-      - name: Unit tests
-        run: npm run test:unit
-
-      - name: Integration tests
-        run: npm run test:integration
-
-      - name: Coverage
-        if: matrix.node-version == '20.x'
-        run: npm run test:coverage
 
       - name: Build
         run: npm run build
 
-      - name: E2E package tests
-        if: matrix.node-version == '20.x'
+      - name: Unit and integration tests
+        run: npm run test:unit && npm run test:integration
+
+      # Coverage and the packaged-artifact e2e run on one Node version per OS.
+      - name: Coverage
+        if: matrix.node == 22
+        run: npm run test:coverage
+
+      - name: Packaged-artifact e2e (consumer smoke)
+        if: matrix.node == 22
         run: npm run test:e2e
 
-      # The checked-in API report must match the built declarations.
-      - name: API report
-        if: matrix.node-version == '22.x'
+  # Checks that only need to run once.
+  package:
+    name: Package and API checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: API report matches the build
         run: npm run api:check
 
-      - name: API change needs a changeset
-        if: matrix.node-version == '22.x' && github.event_name == 'pull_request'
-        run: |
-          git fetch --no-tags --depth=200 origin "${{ github.base_ref }}"
-          npm run check:api-changeset
+      - name: An API change needs a changeset
+        if: github.event_name == 'pull_request'
+        run: npm run check:api-changeset -- --base "origin/${{ github.base_ref }}"
 
-      # Companion packages declare engines.node >=22 (owner decision D-05).
+      - name: publint and are-the-types-wrong
+        run: npm run check:package
+
       - name: Companion packages (build, typecheck, lint, coverage)
-        if: matrix.node-version == '22.x'
         run: npm run packages:verify
 
-  # SQLCipher compatibility (TRG-T2-021): the unit, integration and e2e suites run on a
-  # keyed database opened by better-sqlite3-multiple-ciphers through the openTestDb driver switch.
+      - name: Runtime-dependency audit gate
+        run: npm run check:audit
+
+      - name: Licence inventory of runtime and peer dependencies
+        run: |
+          npm ls --omit=dev --all || true
+          npx vitest run test/unit/dependency-guard.test.ts
+
+  # The suites on a SQLCipher-keyed database.
   sqlcipher:
     name: SQLCipher
     runs-on: ubuntu-latest
-
     steps:
       - uses: actions/checkout@v4
-
-      - name: Use Node.js 22.x
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
-          node-version: 22.x
+          node-version: 22
           cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build
-        run: npm run build
-
+      - run: npm ci
+      - run: npm run build
       - name: Suites on the SQLCipher-keyed driver
         run: npm run test:sqlcipher
+
+  # Linux musl (Alpine). If sqlite-vec has no musl build, vector features must
+  # fail with a typed error and keyword retrieval must work in full.
+  musl:
+    name: Linux musl (Alpine)
+    runs-on: ubuntu-latest
+    container: node:22-alpine
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm ci
+      - run: npm run build
+      - name: Detect sqlite-vec on musl
+        id: vec
+        run: |
+          if node -e "const D=require('better-sqlite3');const v=require('sqlite-vec');const d=new D(':memory:');v.load(d);d.prepare('select vec_version()').get()"; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Full suites (sqlite-vec available)
+        if: steps.vec.outputs.available == 'true'
+        run: npm run test:unit && npm run test:integration
+      - name: Keyword-only suites and typed errors (sqlite-vec unavailable)
+        if: steps.vec.outputs.available == 'false'
+        run: npx vitest run test/integration/no-sqlite-vec.test.ts test/integration/vectorless-namespace.test.ts test/integration/explain-retrieve-parity.test.ts
+
+  # Native modules must install from prebuilt binaries: no compiler on a
+  # consumer's machine.
+  prebuilds:
+    name: Prebuilt binaries (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-14, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Clean install with script output
+        shell: bash
+        run: npm ci --foreground-scripts 2>&1 | tee install.log
+      - name: Fail if a native module was compiled
+        shell: bash
+        run: |
+          if grep -Ei 'node-gyp rebuild|gyp info spawn|gyp ERR|prebuild-install warn install' install.log; then
+            echo "A native dependency was compiled from source instead of using a prebuilt binary." >&2
+            exit 1
+          fi
+
+  # Lowest declared and latest better-sqlite3 major.
+  better-sqlite3:
+    name: better-sqlite3 ${{ matrix.version }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ['11.0.0', latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install better-sqlite3@${{ matrix.version }}
+        run: npm install --no-save better-sqlite3@${{ matrix.version }}
+      - run: npm run build
+      - run: npm run test:unit && npm run test:integration
+
+  # A database written on Linux must answer identically on macOS and Windows.
+  portability-create:
+    name: Portability fixture (create on Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: node scripts/portability-fixture.mjs create portability-out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: portability-fixture
+          path: portability-out
+          retention-days: 3
+
+  portability-verify:
+    name: Portability fixture (verify on ${{ matrix.os }})
+    needs: portability-create
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-14, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - uses: actions/download-artifact@v4
+        with:
+          name: portability-fixture
+          path: portability-in
+      - run: node scripts/portability-fixture.mjs verify portability-in

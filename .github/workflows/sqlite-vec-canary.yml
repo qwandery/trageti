@@ -1,0 +1,47 @@
+name: sqlite-vec canary
+
+# Non-blocking early warning: run the suites against the newest sqlite-vec.
+# The supported range is the caret range in package.json peerDependencies.
+on:
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  canary:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install sqlite-vec@latest
+        id: install
+        run: |
+          npm install --no-save sqlite-vec@latest
+          echo "version=$(node -p "require('sqlite-vec/package.json').version")" >> "$GITHUB_OUTPUT"
+      - run: npm run build
+      - name: Suites
+        id: suites
+        continue-on-error: true
+        run: npm run test:unit && npm run test:integration
+      - name: Open an issue on failure
+        if: steps.suites.outcome == 'failure'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const title = `sqlite-vec canary failed on ${{ steps.install.outputs.version }}`;
+            const { data: open } = await github.rest.issues.listForRepo({ ...context.repo, state: 'open', labels: 'sqlite-vec-canary' });
+            if (open.some((issue) => issue.title === title)) return;
+            await github.rest.issues.create({
+              ...context.repo,
+              title,
+              labels: ['sqlite-vec-canary'],
+              body: `The scheduled canary ran the unit and integration suites against sqlite-vec ${{ steps.install.outputs.version }} and they failed.\n\nRun: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}\n\nThe supported range in \`peerDependencies\` is unchanged. Vector tables are rebuilt by a staging-swap reindex after a sqlite-vec upgrade.`,
+            });

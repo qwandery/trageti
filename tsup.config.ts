@@ -9,5 +9,5 @@ export default defineConfig({
   external: ['better-sqlite3'],
   treeshake: true,
   splitting: false,
-  target: 'node18',
+  target: 'node22',
 });

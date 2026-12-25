@@ -1,0 +1,29 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", ":semanticCommitsDisabled"],
+  "schedule": ["before 6am on monday"],
+  "timezone": "UTC",
+  "rangeStrategy": "bump",
+  "packageRules": [
+    {
+      "description": "One weekly pull request for development tooling.",
+      "matchDepTypes": ["devDependencies"],
+      "groupName": "dev dependencies",
+      "matchUpdateTypes": ["minor", "patch"]
+    },
+    {
+      "description": "Peer ranges are a public contract; never widen them automatically.",
+      "matchDepTypes": ["peerDependencies"],
+      "enabled": false
+    },
+    {
+      "description": "Native modules and the vector extension get their own pull requests.",
+      "matchPackageNames": ["better-sqlite3", "better-sqlite3-multiple-ciphers", "sqlite-vec"],
+      "groupName": null
+    },
+    {
+      "matchManagers": ["github-actions"],
+      "groupName": "github actions"
+    }
+  ]
+}

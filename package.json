@@ -6,7 +6,7 @@
   "license": "MIT",
   "author": "Qwandery Inc.",
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=22.0.0"
   },
   "sideEffects": false,
   "workspaces": [
@@ -55,17 +55,19 @@
     "api:check": "npm run build && api-extractor run",
     "api:update": "npm run build && api-extractor run --local",
     "check:api-changeset": "node scripts/check-api-changeset.mjs",
+    "check:package": "publint --strict && attw --pack . --profile node16",
+    "check:audit": "node scripts/check-audit.mjs",
     "packages:build": "npm run build --workspaces --if-present",
     "packages:typecheck": "npm run typecheck --workspaces --if-present",
     "packages:lint": "npm run lint --workspaces --if-present",
     "packages:test": "npm run test:coverage --workspaces --if-present",
     "packages:verify": "npm run packages:build && npm run packages:typecheck && npm run packages:lint && npm run packages:test",
     "release": "changeset publish",
-    "prepublishOnly": "npm run check:release && npm run lint && npm run typecheck && npm run test:coverage && npm run build && npm run test:e2e && npm run api:check && npm run packages:verify"
+    "prepublishOnly": "npm run check:release && npm run lint && npm run typecheck && npm run test:coverage && npm run build && npm run test:e2e && npm run api:check && npm run check:package && npm run check:audit && npm run packages:verify"
   },
   "peerDependencies": {
-    "better-sqlite3": ">=9.0.0",
-    "sqlite-vec": ">=0.1.0"
+    "better-sqlite3": ">=11.0.0",
+    "sqlite-vec": "^0.1.6"
   },
   "peerDependenciesMeta": {
     "better-sqlite3": {
@@ -76,6 +78,7 @@
     }
   },
   "devDependencies": {
+    "@arethetypeswrong/cli": "0.18.6",
     "@changesets/cli": "^2.27.0",
     "@eslint/js": "^9.39.4",
     "@microsoft/api-extractor": "7.52.8",
@@ -88,6 +91,7 @@
     "eslint": "^9.9.0",
     "eslint-config-prettier": "^9.1.0",
     "prettier": "^3.3.0",
+    "publint": "0.3.12",
     "screenshot-desktop": "^1.15.4",
     "sqlite-vec": "^0.1.6",
     "tsup": "^8.2.0",
@@ -108,7 +112,7 @@
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/qwandery/trageti.git"
+    "url": "git+https://github.com/qwandery/trageti.git"
   },
   "homepage": "https://github.com/qwandery/trageti#readme",
   "bugs": {

@@ -6,6 +6,12 @@ on:
 
 concurrency: ${{ github.workflow }}-${{ github.ref }}
 
+# id-token lets npm record a provenance attestation for each published version.
+permissions:
+  contents: write
+  pull-requests: write
+  id-token: write
+
 jobs:
   release:
     name: Release
@@ -15,7 +21,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20.x
+          node-version: 22.x
           registry-url: https://registry.npmjs.org
           cache: npm
 
