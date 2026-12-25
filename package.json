@@ -47,8 +47,9 @@
     "lint:fix": "eslint src test demos --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "check:release": "node scripts/check-release-metadata.mjs",
     "release": "changeset publish",
-    "prepublishOnly": "npm run lint && npm run typecheck && npm run test:coverage && npm run build && npm run test:e2e"
+    "prepublishOnly": "npm run check:release && npm run lint && npm run typecheck && npm run test:coverage && npm run build && npm run test:e2e"
   },
   "peerDependencies": {
     "better-sqlite3": ">=9.0.0",
