@@ -43,6 +43,9 @@ const JOURNEY_BODY = `
   const store = await TragetiStore.create({
     database,
     requireHostHandle: true,
+    // A host-opened connection is not prepared unless the host asks (D-16).
+    // This asks for WAL and for sqlite-vec to be loaded into the connection.
+    prepare: {},
     namespace: 'lazy-e2e',
     embeddingDimension: 4,
     embeddingProvider: new MockEmbeddingProvider({ dimension: 4 }),
