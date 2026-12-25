@@ -62,21 +62,30 @@ export class EmbeddingRepository {
     })();
   }
 
+  /**
+   * Store the embedding for an assertion, replacing one that already exists.
+   *
+   * vec0 virtual tables do not honour `INSERT OR REPLACE` on a text primary
+   * key: a second insert for the same `assertion_id` fails with a UNIQUE
+   * constraint error. Replacement is therefore an explicit delete followed by
+   * an insert, inside one transaction so a failed insert cannot lose the
+   * previous vector.
+   */
   insert(tableName: string, assertionId: string, embedding: Float32Array | number[]): void {
-    const vec = toFloat32Array(embedding);
-    this.db
-      .prepare(`INSERT OR REPLACE INTO ${quoteIdent(tableName)} (assertion_id, embedding) VALUES (?, ?)`)
-      .run(assertionId, vec);
+    this.insertBatch(tableName, [{ assertionId, embedding }]);
   }
 
+  /** Batch form of `insert`: all rows are replaced or added in one transaction. */
   insertBatch(tableName: string, items: Array<{ assertionId: string; embedding: Float32Array | number[] }>): void {
-    const stmt = this.db.prepare(
-      `INSERT OR REPLACE INTO ${quoteIdent(tableName)} (assertion_id, embedding) VALUES (?, ?)`,
-    );
+    if (items.length === 0) return;
+    const table = quoteIdent(tableName);
+    const remove = this.db.prepare(`DELETE FROM ${table} WHERE assertion_id = ?`);
+    const add = this.db.prepare(`INSERT INTO ${table} (assertion_id, embedding) VALUES (?, ?)`);
     const tx = this.db.transaction(() => {
       for (const item of items) {
         const vec = toFloat32Array(item.embedding);
-        stmt.run(item.assertionId, vec);
+        remove.run(item.assertionId);
+        add.run(item.assertionId, vec);
       }
     });
     tx();
