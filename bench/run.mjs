@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Benchmark runner (TRG-T4-002).
 //
-//   node bench/run.mjs --size 10k [--dimension 384] [--queries 50] [--pool N] [--out results.json] [--keep-db]
+//   node bench/run.mjs --size 10k [--dimension 384] [--queries 50] [--pool N] [--scorer default|boost] [--skip-oracle] [--out results.json] [--keep-db]
 //
 // Builds a deterministic dataset in a temporary database using the built
 // package (run `npm run build` first) and records, per retrieval strategy:
@@ -42,6 +42,9 @@ function parseArgs(argv) {
     pool: value('--pool', null) === null ? null : Number(value('--pool', null)),
     out: value('--out', null),
     keepDb: argv.includes('--keep-db'),
+    // 'default' uses the library's default scorer; 'boost' uses RRFScorer's pool-invariant recency boost.
+    scorer: value('--scorer', 'default'),
+    skipOracle: argv.includes('--skip-oracle'),
   };
 }
 
@@ -56,7 +59,7 @@ function overlap(expected, actual) {
 
 async function main() {
   const options = parseArgs(process.argv.slice(2));
-  const { TragetiStore, LinearScorer } = await import(pathToFileURL(resolve('dist/index.js')).href);
+  const { TragetiStore, LinearScorer, RRFScorer } = await import(pathToFileURL(resolve('dist/index.js')).href);
   const dataset = createDataset({ size: options.size, dimension: options.dimension });
   const dir = mkdtempSync(join(tmpdir(), 'trageti-bench-'));
   const file = join(dir, 'bench.db');
@@ -116,8 +119,15 @@ async function main() {
   };
   metrics.latencyMs = {};
   metrics.recallAt10 = {};
+  // Share of the top 10 that are on the query's topic: a relevance measure that
+  // does not depend on any scorer's own idea of the right answer.
+  metrics.topicPrecisionAt10 = {};
+  // Share of the top 10 that is unchanged when the candidate pool is four times larger.
+  metrics.poolStabilityAt10 = {};
+  const experimental = options.scorer === 'boost' ? { scorer: new RRFScorer({ recencyMode: 'position-boost' }) } : {};
+  const defaultPool = TOP_K * 3;
   for (const [name, build] of Object.entries(strategies)) {
-    const base = (q) => ({ namespace: NAMESPACE, temporalAnchor: anchor, ...build(q) });
+    const base = (q) => ({ namespace: NAMESPACE, temporalAnchor: anchor, ...experimental, ...build(q) });
     const measured = (q) => ({
       ...base(q),
       limit: TOP_K,
@@ -127,10 +137,20 @@ async function main() {
     for (const q of queries.slice(0, 3)) await store.retrieve(measured(q));
     const timings = [];
     let recall = 0;
+    let onTopic = 0;
+    let stable = 0;
     for (const q of queries) {
       const t0 = performance.now();
       const top = await store.retrieve(measured(q));
       timings.push(performance.now() - t0);
+      const ids = top.results.map((r) => r.id);
+      onTopic += ids.filter((id) => dataset.topicOf(Number(id.slice(2))) === q.topic).length / Math.max(1, ids.length);
+      const wider = await store.retrieve({ ...measured(q), candidatePoolSize: (options.pool ?? defaultPool) * 4 });
+      stable += overlap(
+        ids,
+        wider.results.map((r) => r.id),
+      );
+      if (options.skipOracle) continue;
       // Exhaustive oracle: no candidate is cut off before scoring. The reranker
       // stub depends on candidate order, so its oracle is the plain hybrid one.
       const oracleQuery = name === 'hybridRerank' ? { ...base(q), reranker: null } : base(q);
@@ -144,7 +164,9 @@ async function main() {
     }
     timings.sort((a, b) => a - b);
     metrics.latencyMs[name] = { p50: round(percentile(timings, 50)), p95: round(percentile(timings, 95)) };
-    if (name !== 'hybridRerank') metrics.recallAt10[name] = round(recall / queries.length, 4);
+    if (name !== 'hybridRerank' && !options.skipOracle) metrics.recallAt10[name] = round(recall / queries.length, 4);
+    metrics.topicPrecisionAt10[name] = round(onTopic / queries.length, 4);
+    metrics.poolStabilityAt10[name] = round(stable / queries.length, 4);
     log(`${name}: p50 ${metrics.latencyMs[name].p50}ms, p95 ${metrics.latencyMs[name].p95}ms`);
   }
 
@@ -201,7 +223,7 @@ async function main() {
     schema: 1,
     dataset: dataset.manifest(),
     environment: { node: process.version, platform: process.platform, arch: process.arch },
-    options: { candidatePoolSize: options.pool },
+    options: { candidatePoolSize: options.pool, scorer: options.scorer },
     counts: {
       assertions: stats.assertionCount,
       indexed: stats.indexedCount,

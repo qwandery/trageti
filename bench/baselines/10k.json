@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "note": "Tracked metrics for the 10k dataset. Only platform-independent metrics are tracked until the maintainers ratify timing targets from runs on the fixed CI runner class (TRG-T4-005). Add latency and throughput metrics here once ratified.",
+  "note": "Tracked metrics for the 10k dataset with the default scorer and pool. Only platform-independent metrics are tracked until the maintainers ratify timing targets from runs on the fixed CI runner class (TRG-T4-005).",
   "dataset": {
     "size": 10000,
     "dimension": 384,
@@ -17,6 +17,20 @@
       "hybrid": 0.488,
       "trajectory": 0.488,
       "vectorVsCosineOracle": 1
+    },
+    "topicPrecisionAt10": {
+      "bm25": 0.9,
+      "vector": 0.75,
+      "hybrid": 0.788,
+      "hybridRerank": 0.788,
+      "trajectory": 0.788
+    },
+    "poolStabilityAt10": {
+      "bm25": 1,
+      "vector": 0.726,
+      "hybrid": 0.758,
+      "hybridRerank": 0.758,
+      "trajectory": 0.758
     },
     "dbSizeBytes": 37154816
   }

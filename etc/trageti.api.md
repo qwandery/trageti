@@ -1127,8 +1127,8 @@ export interface RRFScorerOptions {
     includeRecency?: boolean;
     // (undocumented)
     k?: number;
-    // (undocumented)
-    recencyMode?: 'position-rank' | 'anchor-distance';
+    recencyBoost?: number;
+    recencyMode?: 'position-rank' | 'anchor-distance' | 'position-boost' | 'anchor-boost';
 }
 
 // @public (undocumented)

@@ -335,10 +335,12 @@ export interface RetrievalQuery {
    * Number of first-stage candidates fetched by each retrieval branch (vector
    * and keyword) before scoring. Default: `limit * 3`.
    *
-   * Scoring also weighs recency and confidence, so an assertion that is
-   * slightly less relevant but more recent can belong in the top results and
-   * still be cut off before scoring. A larger pool trades query time for
-   * agreement with exhaustive scoring. Must be an integer from the effective
+   * What a larger pool does depends on the scorer. With `RRFScorer`'s default
+   * rank-based recency, a candidate's score depends on the other candidates
+   * fetched, so results change with the pool size and a large pool can let
+   * recent but less relevant assertions displace relevant ones. With its
+   * boost modes, scores do not depend on the pool and a larger pool only
+   * costs time. Must be an integer from the effective
    * `limit` up to 10000; otherwise retrieval throws
    * `RETRIEVAL_INVALID_CANDIDATE_POOL_SIZE`.
    */

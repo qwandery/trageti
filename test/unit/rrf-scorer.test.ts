@@ -79,3 +79,106 @@ describe('RRFScorer', () => {
     );
   });
 });
+
+describe('RRFScorer recency boost modes', () => {
+  const pool = (count: number): ScoredCandidate[] =>
+    Array.from({ length: count }, (_unused, i) =>
+      candidate({
+        assertion: { id: `c-${String(i)}` } as Assertion,
+        // Relevance worsens with i; recency is scattered.
+        semanticDistance: 0.05 + i * 0.01,
+        bm25Score: i % 3 === 0 ? -10 + i * 0.1 : null,
+        position: 1 + ((i * 7) % 10),
+      }),
+    );
+
+  it.each(['position-boost', 'anchor-boost'] as const)(
+    '%s: a candidate keeps its score when less relevant candidates are added to the pool',
+    (recencyMode) => {
+      const scorer = new RRFScorer({ recencyMode });
+      const small = scorer.scoreBatch(pool(30), ctx);
+      const large = scorer.scoreBatch(pool(300), ctx);
+      expect(large.slice(0, 30)).toEqual(small);
+    },
+  );
+
+  it('the rank modes do not have that property, which is why the boost modes exist', () => {
+    const scorer = new RRFScorer();
+    const small = scorer.scoreBatch(pool(30), ctx);
+    const large = scorer.scoreBatch(pool(300), ctx);
+    expect(large.slice(0, 30)).not.toEqual(small);
+  });
+
+  it('position-boost multiplies relevance by 1 + boost * recency, with recency from the namespace range', () => {
+    const scorer = new RRFScorer({ recencyMode: 'position-boost', recencyBoost: 0.5 });
+    const [oldest, middle, newest] = scorer.scoreBatch(
+      [
+        candidate({ semanticDistance: 0.1, position: 1 }),
+        candidate({ semanticDistance: 0.2, position: 5.5 }),
+        candidate({ semanticDistance: 0.3, position: 10 }),
+      ],
+      ctx,
+    );
+    expect(oldest).toBeCloseTo((1 / 61) * 1, 12);
+    expect(middle).toBeCloseTo((1 / 62) * 1.25, 12);
+    expect(newest).toBeCloseTo((1 / 63) * 1.5, 12);
+  });
+
+  it('anchor-boost favours candidates close to the temporal anchor', () => {
+    const scorer = new RRFScorer({ recencyMode: 'anchor-boost', recencyBoost: 1 });
+    const anchored = { ...ctx, temporalAnchor: 4 };
+    const [atAnchor, far] = scorer.scoreBatch(
+      [candidate({ semanticDistance: 0.1, position: 4 }), candidate({ semanticDistance: 0.1, position: 10 })],
+      anchored,
+    );
+    // Same relevance rank order by index; the one at the anchor gets the full boost.
+    expect(atAnchor).toBeCloseTo((1 / 61) * 2, 12);
+    expect(far).toBeCloseTo((1 / 62) * 1, 12);
+  });
+
+  it('recency cannot lift a candidate above one with much better relevance', () => {
+    const scorer = new RRFScorer({ recencyMode: 'position-boost' });
+    const candidates = pool(200).map((c, i) => ({ ...c, position: i === 150 ? 10 : 1 }));
+    const scores = scorer.scoreBatch(candidates, ctx);
+    // Candidate 150 is the newest by far; with the default boost it still ranks below the top 10 by relevance.
+    const better = scores.filter((score) => score > (scores[150] ?? 0)).length;
+    expect(better).toBeGreaterThanOrEqual(10);
+  });
+
+  it('boosts stay within [relevance, relevance * (1 + boost)] for positions outside the range', () => {
+    const scorer = new RRFScorer({ recencyMode: 'position-boost', recencyBoost: 0.25 });
+    const [below, above] = scorer.scoreBatch(
+      [candidate({ semanticDistance: 0.1, position: -50 }), candidate({ semanticDistance: 0.2, position: 500 })],
+      ctx,
+    );
+    expect(below).toBeCloseTo(1 / 61, 12);
+    expect(above).toBeCloseTo((1 / 62) * 1.25, 12);
+  });
+
+  it('with no usable position range every candidate is treated as fully recent', () => {
+    const scorer = new RRFScorer({ recencyMode: 'position-boost', recencyBoost: 0.25 });
+    const empty = { ...ctx, namespacePositionRange: { min: null, max: null } };
+    expect(scorer.scoreBatch([candidate({ semanticDistance: 0.1, position: 3 })], empty)[0]).toBeCloseTo(
+      (1 / 61) * 1.25,
+      12,
+    );
+  });
+
+  it('includeRecency: false gives plain relevance in a boost mode', () => {
+    const scorer = new RRFScorer({ recencyMode: 'position-boost', includeRecency: false });
+    expect(scorer.scoreBatch([candidate({ semanticDistance: 0.1, position: 10 })], ctx)[0]).toBeCloseTo(1 / 61, 12);
+  });
+
+  it('rejects a negative or non-finite boost', () => {
+    expect(() => new RRFScorer({ recencyBoost: -0.1 })).toThrow(RangeError);
+    expect(() => new RRFScorer({ recencyBoost: Number.NaN })).toThrow(RangeError);
+    expect(() => new RRFScorer({ recencyBoost: 0 })).not.toThrow();
+  });
+
+  it('the default mode is unchanged', () => {
+    const candidates = pool(12);
+    expect(new RRFScorer().scoreBatch(candidates, ctx)).toEqual(
+      new RRFScorer({ recencyMode: 'position-rank' }).scoreBatch(candidates, ctx),
+    );
+  });
+});

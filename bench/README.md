@@ -26,13 +26,29 @@ Options: `--size 1k|10k|100k|1m`, `--dimension` (default 384), `--queries` (defa
 | `reindex.seconds`                  | `reindexNamespace` with the staging-swap strategy.                                                                                                                                              |
 | `dbSizeBytes`                      | Database file size after the write-ahead log is folded in.                                                                                                                                      |
 
-## Reading the recall numbers
+## Reading the numbers
 
-`vectorVsCosineOracle` is 1.0: the vector search finds the true nearest neighbours.
+| Metric                            | Meaning                                                                                                                                                             |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `topicPrecisionAt10.<strategy>`   | Share of the top 10 that is on the query's topic. A relevance measure that does not depend on any scorer. It cannot reach 1.0 on this data, because topics overlap. |
+| `poolStabilityAt10.<strategy>`    | Share of the top 10 that is unchanged when the candidate pool is four times larger. 1.0 means the pool size does not affect the answer.                             |
+| `recallAt10.vectorVsCosineOracle` | 1.0 means the vector search finds the true nearest neighbours.                                                                                                      |
+| `recallAt10.<strategy>`           | Agreement with the same query scored over every assertion. Read it together with the scorer: see below.                                                             |
 
-`recallAt10.vector` and `.hybrid` are well below 1.0 on this dataset (0.43 and 0.49 at 10k) with the default candidate pool. This is a property of two-stage retrieval, not a search error. `retrieve()` takes the `limit × 3` best candidates by first-stage relevance and then orders them with the scorer, which also weighs recency. An assertion that is slightly less similar but more recent can outrank everything in the candidate set, yet never enter it. The synthetic data makes the effect large because many assertions in a topic are almost equally similar.
+**The default scorer's results depend on the pool size.** `RRFScorer` in its default mode fuses a recency rank that is relative to the candidates fetched. Measured at 10,000 assertions, 20 queries:
 
-The `candidatePoolSize` option controls this trade. Run the benchmark with `--pool` to measure it on this dataset, for example `npm run bench -- --size 10k --pool 200`.
+| Scorer                    | Pool | On-topic (vector / hybrid) | Stable under 4× pool (vector / hybrid) |
+| ------------------------- | ---- | -------------------------- | -------------------------------------- |
+| Default (`position-rank`) | 30   | 0.73 / 0.76                | 0.72 / 0.77                            |
+| Default                   | 100  | 0.64 / 0.70                | 0.71 / 0.77                            |
+| Default                   | 1000 | 0.48 / 0.61                | 0.59 / 0.66                            |
+| `position-boost`          | 30   | 0.77 / 0.82                | 1.00 / 1.00                            |
+| `position-boost`          | 100  | 0.77 / 0.82                | 1.00 / 0.98                            |
+| `position-boost`          | 1000 | 0.77 / 0.83                | 1.00 / 0.99                            |
+
+With the default mode, a larger pool makes results less relevant, because it admits recent but weakly relevant assertions that receive a top recency rank. For that scorer, "scoring every assertion" is not a better answer, so its `recallAt10` is not a quality measure. With a boost mode, scores do not depend on the pool, the smallest pool already gives the final answer, and `recallAt10` is 1.0 for vector and 0.97 or better for hybrid queries.
+
+Run either with `--scorer default|boost` and any `--pool`. `--skip-oracle` skips the exhaustive comparison, which dominates the run time.
 
 ## Regression gate
 
@@ -42,7 +58,7 @@ The `candidatePoolSize` option controls this trade. Run the benchmark with `--po
 [{ "metric": "latencyMs.vector.p95", "reason": "tracked in issue 123", "expires": "2027-03-31" }]
 ```
 
-The 10k baseline currently tracks recall and database size only, which do not depend on the machine. Latency and throughput will be added once the maintainers ratify targets from runs on the CI runner. `bench/baselines/10k.reference.json` holds one full set of measurements from a development container, for orientation only.
+The 10k baseline currently tracks recall, topic precision, pool stability and database size, which do not depend on the machine. Latency and throughput will be added once the maintainers ratify targets from runs on the CI runner. `bench/baselines/10k.reference.json` holds one full set of measurements from a development container, for orientation only.
 
 ## Schedule
 
@@ -57,7 +73,7 @@ One development container (Linux x64, shared CPU), 384 dimensions, default candi
 | 10,000     | 1.4 ms      | 11 ms      | 11 ms      | 80 ms                                        |
 | 100,000    | 12 ms       | 111 ms     | 99 ms      | 830 ms                                       |
 
-Recall against exhaustive scoring was the same before and after the nearest-neighbour path at both sizes, as it should be: the two paths return the same candidates. At 100,000 assertions the default pool agrees with exhaustive scoring on 0.39 of the top 10 for vector queries and 0.20 for hybrid ones; `candidatePoolSize` is the control for that.
+Recall against exhaustive scoring was the same before and after the nearest-neighbour path at both sizes, as it should be: the two paths return the same candidates. See "Reading the numbers" above for why agreement with exhaustive scoring is not a quality measure for the default scorer.
 
 ## Known limits
 

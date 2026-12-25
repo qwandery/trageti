@@ -23,33 +23,33 @@
   },
   "metrics": {
     "ingest": {
-      "assertionsPerSecond": 6424.8,
-      "seconds": 1.556
+      "assertionsPerSecond": 6667.8,
+      "seconds": 1.5
     },
     "index": {
-      "vectorsPerSecond": 5062.7,
-      "seconds": 1.975
+      "vectorsPerSecond": 5723.4,
+      "seconds": 1.747
     },
     "latencyMs": {
       "bm25": {
-        "p50": 1.441,
-        "p95": 2.863
+        "p50": 1.393,
+        "p95": 1.581
       },
       "vector": {
-        "p50": 11.213,
-        "p95": 15.217
+        "p50": 11.211,
+        "p95": 15.282
       },
       "hybrid": {
-        "p50": 11.361,
-        "p95": 12.757
+        "p50": 11.38,
+        "p95": 12.306
       },
       "hybridRerank": {
-        "p50": 11.492,
-        "p95": 13.703
+        "p50": 11.707,
+        "p95": 12.297
       },
       "trajectory": {
-        "p50": 11.678,
-        "p95": 16.377
+        "p50": 12.03,
+        "p95": 12.438
       }
     },
     "recallAt10": {
@@ -59,10 +59,28 @@
       "trajectory": 0.488,
       "vectorVsCosineOracle": 1
     },
+    "topicPrecisionAt10": {
+      "bm25": 0.9,
+      "vector": 0.75,
+      "hybrid": 0.788,
+      "hybridRerank": 0.788,
+      "trajectory": 0.788
+    },
+    "poolStabilityAt10": {
+      "bm25": 1,
+      "vector": 0.726,
+      "hybrid": 0.758,
+      "hybridRerank": 0.758,
+      "trajectory": 0.758
+    },
     "reindex": {
-      "seconds": 0.323,
-      "vectorsPerSecond": 30925.8
+      "seconds": 0.322,
+      "vectorsPerSecond": 31046.6
     },
     "dbSizeBytes": 37154816
+  },
+  "options": {
+    "candidatePoolSize": null,
+    "scorer": "default"
   }
 }

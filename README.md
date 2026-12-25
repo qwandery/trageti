@@ -340,29 +340,27 @@ integer not less than `limit`, so that every returned result has been
 reranked; otherwise retrieval throws
 `RETRIEVAL_INVALID_RERANK_CANDIDATE_LIMIT`.
 
-### Candidate pool
+### Candidate pool and stable ranking
 
-Each branch (vector and keyword) fetches `limit * 3` candidates by relevance,
-and the scorer then orders them using relevance, recency and confidence. An
-assertion that is slightly less relevant but more recent can belong in the top
-results and still be cut off before scoring. `candidatePoolSize` sets how many
-candidates each branch fetches:
+Each branch (vector and keyword) fetches `limit * 3` candidates by relevance, and the scorer then orders them. `candidatePoolSize` changes how many are fetched (an integer from `limit` up to 10000; otherwise retrieval throws `RETRIEVAL_INVALID_CANDIDATE_POOL_SIZE`).
+
+How much the pool size matters depends on the scorer's recency mode:
+
+- **Rank modes** (`'position-rank'`, the default, and `'anchor-distance'`). Recency is a third ranked list with the same weight as relevance. A candidate's recency rank depends on which other candidates were fetched, so results change with the pool size, and a larger pool lets recent but less relevant assertions displace relevant ones. In the benchmark, the on-topic share of the top 10 fell from 0.73 to 0.48 as the pool grew from 30 to 1000. With these modes, keep the pool small.
+- **Boost modes** (`'position-boost'` and `'anchor-boost'`). Recency is an absolute value between 0 and 1 that multiplies relevance: `relevance * (1 + recencyBoost * recency)`. A candidate's score does not depend on the other candidates, so the top results are the same whatever the pool size, and recency reorders relevant assertions without promoting irrelevant ones. In the same benchmark the on-topic share was 0.77 at every pool size.
 
 ```typescript
-await store.retrieve({
+import { RRFScorer, TragetiStore } from 'trageti';
+
+const store = await TragetiStore.create({
+  database: 'my-store.db',
   namespace: 'my-namespace',
-  queryText: 'storage solution',
-  queryEmbedding: embedding,
-  temporalAnchor: 10,
-  limit: 10,
-  candidatePoolSize: 200, // default: limit * 3
+  embeddingDimension: 384,
+  scorer: new RRFScorer({ recencyMode: 'position-boost', recencyBoost: 0.25 }),
 });
 ```
 
-A larger pool agrees more closely with scoring every assertion, and costs more
-time per query. It must be an integer from `limit` up to 10000; otherwise
-retrieval throws `RETRIEVAL_INVALID_CANDIDATE_POOL_SIZE`. `bench/README.md`
-shows how to measure the effect on your own data.
+`recencyBoost` is how much the most recent assertion's relevance is raised (0.25 means 25%). `bench/README.md` shows how to measure both modes on your own data.
 
 ### Vector search performance
 

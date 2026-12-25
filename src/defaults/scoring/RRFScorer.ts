@@ -4,7 +4,28 @@ import type { IRetrievalScorer, ScoredCandidate, ScoringContext } from '../../do
 export interface RRFScorerOptions {
   k?: number;
   includeRecency?: boolean;
-  recencyMode?: 'position-rank' | 'anchor-distance';
+  /**
+   * How recency enters the score.
+   *
+   * - `'position-rank'` (default) and `'anchor-distance'`: recency is a third
+   *   ranked list fused with equal weight. A candidate's recency rank depends
+   *   on which other candidates were fetched, so results change with the
+   *   candidate pool size.
+   * - `'position-boost'` and `'anchor-boost'`: recency is an absolute value
+   *   in [0, 1] that multiplies relevance: `relevance * (1 + recencyBoost *
+   *   recency)`. A candidate's score does not depend on the other candidates,
+   *   so results are stable across pool sizes, and recency reorders relevant
+   *   candidates without promoting irrelevant ones. `position-boost` measures
+   *   recency by position within the namespace's range; `anchor-boost` by
+   *   closeness to the query's temporal anchor.
+   */
+  recencyMode?: 'position-rank' | 'anchor-distance' | 'position-boost' | 'anchor-boost';
+  /**
+   * Strength of the boost modes: the most recent candidate's relevance is
+   * multiplied by `1 + recencyBoost`. Default 0.25. Must be finite and not
+   * negative. Ignored by the rank modes.
+   */
+  recencyBoost?: number;
 }
 
 type RankDirection = 'asc' | 'desc';
@@ -31,6 +52,25 @@ function rankBy(
 }
 
 /**
+ * Recency in [0, 1] from the namespace's position range alone, so it is the
+ * same whichever other candidates are being scored. With no usable range
+ * (an empty or single-position namespace) every candidate is fully recent.
+ */
+function absoluteRecency(
+  candidate: ScoredCandidate,
+  context: ScoringContext,
+  mode: 'position-boost' | 'anchor-boost',
+): number {
+  const { min, max } = context.namespacePositionRange;
+  if (min === null || max === null || max <= min) return 1;
+  const clamp = (value: number): number => Math.min(1, Math.max(0, value));
+  if (mode === 'position-boost') return clamp((candidate.position - min) / (max - min));
+  // Distance from the anchor, relative to the farthest the range allows.
+  const farthest = Math.max(Math.abs(context.temporalAnchor - min), Math.abs(context.temporalAnchor - max));
+  return farthest === 0 ? 1 : clamp(1 - Math.abs(context.temporalAnchor - candidate.position) / farthest);
+}
+
+/**
  * Reciprocal Rank Fusion scorer.
  *
  * RRF ignores raw score magnitudes and fuses ranked lists from semantic, BM25,
@@ -41,12 +81,17 @@ function rankBy(
 export class RRFScorer implements IRetrievalScorer {
   private readonly k: number;
   private readonly includeRecency: boolean;
-  private readonly recencyMode: 'position-rank' | 'anchor-distance';
+  private readonly recencyMode: NonNullable<RRFScorerOptions['recencyMode']>;
+  private readonly recencyBoost: number;
 
   constructor(options: RRFScorerOptions = {}) {
     this.k = options.k ?? 60;
     this.includeRecency = options.includeRecency ?? true;
     this.recencyMode = options.recencyMode ?? 'position-rank';
+    this.recencyBoost = options.recencyBoost ?? 0.25;
+    if (!Number.isFinite(this.recencyBoost) || this.recencyBoost < 0) {
+      throw new RangeError('RRFScorer recencyBoost must be a finite number that is not negative');
+    }
   }
 
   scoreBatch(candidates: ScoredCandidate[], context: ScoringContext): number[] {
@@ -54,6 +99,19 @@ export class RRFScorer implements IRetrievalScorer {
 
     const semanticRanks = rankBy(candidates, (candidate) => candidate.semanticDistance, 'asc');
     const bm25Ranks = rankBy(candidates, (candidate) => candidate.bm25Score, 'asc');
+    const mode = this.recencyMode;
+    if (mode === 'position-boost' || mode === 'anchor-boost') {
+      return candidates.map((candidate, i) => {
+        let relevance = 0;
+        const semanticRank = semanticRanks[i] ?? null;
+        const bm25Rank = bm25Ranks[i] ?? null;
+        if (semanticRank !== null) relevance += 1 / (this.k + semanticRank);
+        if (bm25Rank !== null) relevance += 1 / (this.k + bm25Rank);
+        if (!this.includeRecency) return relevance;
+        return relevance * (1 + this.recencyBoost * absoluteRecency(candidate, context, mode));
+      });
+    }
+
     const recencyRanks = this.includeRecency
       ? this.recencyMode === 'anchor-distance'
         ? rankBy(candidates, (candidate) => Math.abs(context.temporalAnchor - candidate.position), 'asc')

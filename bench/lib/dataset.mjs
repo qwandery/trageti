@@ -204,6 +204,7 @@ export function createDataset({ size, dimension = 384, seed = 20261225 }) {
     seed,
     episodeCount,
     maxAnchor: episodeCount * 100 + ASSERTIONS_PER_EPISODE,
+    topicOf,
     vector,
     content,
     bundle,

@@ -190,7 +190,8 @@ describe('benchmark regression comparison', () => {
       import { readFileSync } from 'node:fs';
       const b = JSON.parse(readFileSync(${JSON.stringify(join(ROOT, 'bench/baselines/10k.json'))}, 'utf8'));
       process.stdout.write(JSON.stringify(Object.keys(flattenMetrics(b.metrics))));`) as string[];
-    expect(tracked.every((metric) => metric.startsWith('recallAt10.') || metric === 'dbSizeBytes')).toBe(true);
+    const independent = /^(recallAt10|topicPrecisionAt10|poolStabilityAt10)\./;
+    expect(tracked.filter((metric) => !independent.test(metric) && metric !== 'dbSizeBytes')).toEqual([]);
     expect(tracked.length).toBeGreaterThan(3);
   });
 });

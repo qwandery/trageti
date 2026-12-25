@@ -137,6 +137,8 @@ Commits are on branch `claude/delve-trageti-cairn-roadmap-a9rnou`.
 | Done | TRG-T4-018 | `candidatePoolSize` (amendment A-21, decision D-17); `test/integration/vector-knn-path.test.ts`. |
 | Done on Linux x64 | TRG-T4-019 | Nearest-neighbour vector path (amendment A-22, decision D-17). Twenty tests compare it with the full scan on paired stores across modes, filters and anchors. At 10,000 assertions vector p50 fell from 80 ms to 11 ms with identical recall. |
 
+| Done (opt-in) | TRG-T4-020 | Pool-invariant recency modes in `RRFScorer` (amendment A-23, decision D-18); `test/unit/rrf-scorer.test.ts`; benchmark metrics `topicPrecisionAt10` and `poolStabilityAt10`, tracked in the 10k baseline. Whether a boost mode becomes the default is open. |
+
 A defect found by the benchmark was fixed in this phase: keyword retrieval scanned every assertion in the namespace (`test/integration/bm25-query-plan.test.ts`).
 
 ## 3. Registry state (TRG-T0-006)
