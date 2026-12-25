@@ -159,6 +159,20 @@ The default connection verifier **enforces foreign keys**: it sets
 `PRAGMA foreign_keys = ON`, re-checks it, and throws
 `ConnectionVerificationError` if enforcement cannot be enabled.
 
+### Encrypted databases
+
+trageti does not encrypt anything and never handles keys. To use an encrypted
+database (for example SQLCipher), the host opens the connection, applies the
+key, and passes the open handle to trageti.
+
+- Set `requireHostHandle: true` on `TragetiStore.create()` in such a host. A
+  string path is then rejected with a `ValidationError` before any file is
+  opened, so a path passed by mistake can never create an unencrypted database
+  file. trageti does not check that the handle is keyed.
+- `prepareDatabase({ pragmas })` rejects `key`, `rekey`, `hexkey`, `textkey`
+  and every `cipher*` pragma. Key material must not pass through trageti. The
+  error message never contains the value.
+
 ## Core concepts
 
 ### Episodes
@@ -192,6 +206,12 @@ import { randomUUID } from 'node:crypto';
 const assertionId = randomUUID(); // unique across every namespace
 const prefixedId = `${namespace}:${localId}`; // alternative: namespace prefix
 ```
+
+To enforce the prefix convention, set `validation: { idPolicy:
+'namespace-prefix' }` on the store. Every episode, assertion, link and
+citation ID written must then start with `<namespace>:`; anything else fails
+with a `ValidationError`. The policy applies to writes only, and the default
+is `'none'`.
 
 ### Positions
 
@@ -728,6 +748,16 @@ its own embedding table:
 ```typescript
 await store.initNamespace('team-b', { embeddingDimension: 768 });
 ```
+
+When namespaces separate tenants or data subjects, make the separation
+explicit:
+
+- `crossNamespaceLinks: 'reject'` makes `writeLink()` and bundle links fail
+  unless the link, its source assertion and its target assertion are all in
+  the same namespace. The default, `'warn'`, writes the link and logs
+  `TRGT_CROSS_NAMESPACE_LINK`.
+- `validation: { idPolicy: 'namespace-prefix' }` keeps IDs from colliding
+  across namespaces (see "Choosing IDs").
 
 ## Known limitations
 

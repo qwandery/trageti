@@ -10,6 +10,9 @@ export type { BetterSqlite3Options };
 const require = createRequire(import.meta.url);
 const SAFE_PRAGMA_KEY = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const SAFE_PRAGMA_VALUE = /^[A-Za-z0-9_./:-]+$/;
+// Key material and cipher configuration (SQLCipher and compatible drivers).
+// trageti never handles keys: the host applies them before passing the handle.
+const KEY_OR_CIPHER_PRAGMA = /^(?:(?:hex|text)?(?:re)?key|cipher.*)$/i;
 
 function validatePragma(key: string, value: string | number): void {
   const errors: string[] = [];
@@ -18,6 +21,16 @@ function validatePragma(key: string, value: string | number): void {
   }
   if (key.toLowerCase() === 'foreign_keys') {
     errors.push('prepareDatabase pragmas may not override foreign_keys');
+  }
+  if (KEY_OR_CIPHER_PRAGMA.test(key)) {
+    // Reported without the value, which is key material.
+    throw new ValidationError(
+      [
+        `PRAGMA "${key}" is not accepted: key material and cipher settings must be applied by the host ` +
+          'before the database handle is passed to trageti',
+      ],
+      'PrepareDatabase',
+    );
   }
   if (typeof value === 'number') {
     if (!Number.isFinite(value)) errors.push(`PRAGMA "${key}" value must be finite`);

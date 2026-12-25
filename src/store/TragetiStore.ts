@@ -213,6 +213,16 @@ export class TragetiStore {
   private sqliteVecLoaded: boolean | null = null;
 
   static async create(options: CreateStoreOptions): Promise<TragetiStore> {
+    if (options.requireHostHandle === true && typeof options.database === 'string') {
+      // Checked before prepareDatabase so that no file is opened or created.
+      throw new ValidationError(
+        [
+          'requireHostHandle is set, so `database` must be an open connection supplied by the host; ' +
+            'a path was given. Open (and, if the database is encrypted, key) the connection first, then pass it.',
+        ],
+        'CreateStoreOptions',
+      );
+    }
     const db = prepareDatabase(options.database, options.prepare);
     const store = new TragetiStore(db, options, {
       closeDatabaseOnStoreClose: options.closeDatabaseOnStoreClose ?? typeof options.database === 'string',
@@ -240,6 +250,7 @@ export class TragetiStore {
       reranker: options.reranker,
       rerankTimeoutMs: options.rerankTimeoutMs,
       rerankFailureMode: options.rerankFailureMode,
+      crossNamespaceLinks: options.crossNamespaceLinks ?? 'warn',
       defaultFormatter: options.defaultFormatter ?? new ProseFormatter(),
       validators: options.validators ?? [],
       connectionVerifier: options.connectionVerifier ?? new DefaultConnectionVerifier(),
@@ -268,6 +279,14 @@ export class TragetiStore {
     const failureModes: readonly string[] = ['throw', 'fallback'];
     if (options.rerankFailureMode !== undefined && !failureModes.includes(options.rerankFailureMode)) {
       optionErrors.push(`rerankFailureMode must be 'throw' or 'fallback', got ${options.rerankFailureMode}`);
+    }
+    const linkPolicies: readonly string[] = ['warn', 'reject'];
+    if (options.crossNamespaceLinks !== undefined && !linkPolicies.includes(options.crossNamespaceLinks)) {
+      optionErrors.push(`crossNamespaceLinks must be 'warn' or 'reject', got ${options.crossNamespaceLinks}`);
+    }
+    const idPolicies: readonly string[] = ['none', 'namespace-prefix'];
+    if (options.validation?.idPolicy !== undefined && !idPolicies.includes(options.validation.idPolicy)) {
+      optionErrors.push(`validation.idPolicy must be 'none' or 'namespace-prefix', got ${options.validation.idPolicy}`);
     }
     if (optionErrors.length > 0) throw new ValidationError(optionErrors, 'TragetiStoreOptions');
     this.closeDatabaseOnStoreClose = internal.closeDatabaseOnStoreClose ?? false;
@@ -391,6 +410,8 @@ export class TragetiStore {
     this.requireNamespaceInit(episode.namespace);
     this.requireNamespaceUnlocked(episode.namespace, 'writeEpisode');
     validateEpisodeInput(episode);
+    const episodeIdError = this.idPolicyError('episode', episode.id, episode.namespace);
+    if (episodeIdError) throw new ValidationError([episodeIdError], 'Episode');
     const maxBytes = this.options.maxEpisodeContentBytes;
     if (maxBytes > 0) {
       const byteLen = Buffer.byteLength(episode.content, 'utf8');
@@ -417,6 +438,8 @@ export class TragetiStore {
     const claimedPredecessors = new Set<string>();
     const errors: string[] = [];
     const inFlightEpisodeIds = new Set([input.episode.id]);
+    const bundleEpisodeIdError = this.idPolicyError('episode', input.episode.id, input.episode.namespace);
+    if (bundleEpisodeIdError) errors.push(bundleEpisodeIdError);
     for (const assertion of assertions) {
       if (assertion.namespace !== input.episode.namespace) {
         errors.push(`assertion "${assertion.id}" namespace must match episode namespace "${input.episode.namespace}"`);
@@ -459,6 +482,8 @@ export class TragetiStore {
         errors.push(`link "${link.id}" sourceEpisodeId must be "${input.episode.id}"`);
       }
       validateLinkFields(link, errors);
+      const bundleLinkIdError = this.idPolicyError('link', link.id, link.namespace);
+      if (bundleLinkIdError) errors.push(bundleLinkIdError);
       this.validateLinkReferences(link, errors, { inFlightAssertions: inFlightAssertionValidFrom, inFlightEpisodeIds });
     }
 
@@ -523,6 +548,8 @@ export class TragetiStore {
       errors.push(`citation.assertionId "${citation.assertionId}" does not reference an existing assertion`);
     } else {
       this.requireNamespaceUnlocked(parent.namespace, 'writeCitation');
+      const citationIdError = this.idPolicyError('citation', citation.id, parent.namespace);
+      if (citationIdError) errors.push(citationIdError);
       const ep = this.db
         .prepare<[string, string], { id: string }>('SELECT id FROM trageti_episodes WHERE id = ? AND namespace = ?')
         .get(citation.episodeId, parent.namespace);
@@ -602,6 +629,8 @@ export class TragetiStore {
     this.requireNamespaceUnlocked(link.namespace, 'writeLink');
     validateLinkInput(link);
     const linkErrors: string[] = [];
+    const linkIdError = this.idPolicyError('link', link.id, link.namespace);
+    if (linkIdError) linkErrors.push(linkIdError);
     this.validateLinkReferences(link, linkErrors);
     if (linkErrors.length > 0) throw new ValidationError(linkErrors, 'Link');
     return this.linkRepo.insert(link);
@@ -1912,6 +1941,12 @@ export class TragetiStore {
       collectErrors: errors,
     });
     this.enforceCitationExcerptPolicy(assertion, { collectErrors: errors });
+    const assertionIdError = this.idPolicyError('assertion', assertion.id, assertion.namespace);
+    if (assertionIdError) errors.push(assertionIdError);
+    for (const citation of assertion.citations) {
+      const citationIdError = this.idPolicyError('citation', citation.id, assertion.namespace);
+      if (citationIdError) errors.push(citationIdError);
+    }
     for (const validator of this.options.validators) {
       if (options.inFlightEpisodeIds !== undefined && validator instanceof DefaultAssertionValidator) continue;
       const result = validator.validate(assertion);
@@ -1923,6 +1958,22 @@ export class TragetiStore {
       }
     }
     if (options.collectErrors === undefined && errors.length > 0) throw new ValidationError(errors, 'Assertion');
+  }
+
+  /**
+   * `validation.idPolicy: 'namespace-prefix'`: an ID written into a namespace
+   * must start with `<namespace>:`. Returns the error text, or null when the
+   * ID conforms or the policy is off.
+   */
+  private idPolicyError(
+    kind: 'episode' | 'assertion' | 'link' | 'citation',
+    id: string,
+    namespace: string,
+  ): string | null {
+    if (this.options.validation?.idPolicy !== 'namespace-prefix') return null;
+    // A missing or non-string ID is reported by the structural checks.
+    if (typeof id !== 'string' || id.startsWith(`${namespace}:`)) return null;
+    return `${kind} id "${id}" must start with "${namespace}:" (validation.idPolicy: 'namespace-prefix')`;
   }
 
   private validateLinkReferences(
@@ -1959,7 +2010,21 @@ export class TragetiStore {
         );
       }
     }
-    if (fromA && toA && fromA.namespace !== toA.namespace) {
+    if (this.options.crossNamespaceLinks === 'reject') {
+      // Tenant isolation: the link, its source and its target must share one
+      // namespace. The message names namespaces only, never IDs of the other
+      // namespace's content beyond what the caller supplied.
+      if (fromA && fromA.namespace !== link.namespace) {
+        errors.push(
+          `link.fromId is in namespace "${fromA.namespace}", not the link namespace "${link.namespace}" (crossNamespaceLinks: 'reject')`,
+        );
+      }
+      if (toA && toA.namespace !== link.namespace) {
+        errors.push(
+          `link.toId is in namespace "${toA.namespace}", not the link namespace "${link.namespace}" (crossNamespaceLinks: 'reject')`,
+        );
+      }
+    } else if (fromA && toA && fromA.namespace !== toA.namespace) {
       this.options.logger.warn('TRGT_CROSS_NAMESPACE_LINK', {
         fromNs: fromA.namespace,
         toNs: toA.namespace,

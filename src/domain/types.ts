@@ -773,7 +773,22 @@ export interface ValidationOptions {
   /** When true, writing a citation with null excerpt fails validation. When
    *  false (default), it emits TRGT_CITATION_EXCERPT_MISSING and proceeds. */
   requireCitationExcerpt?: boolean;
+  /**
+   * ID naming policy. IDs are database-global, not scoped to a namespace.
+   * - `'none'` (default): any non-empty ID is accepted.
+   * - `'namespace-prefix'`: every episode, assertion, link and citation ID
+   *   written must start with `<namespace>:`. This rules out collisions
+   *   between namespaces and keeps one tenant from naming another's IDs.
+   * The policy applies to writes only; existing rows are not checked.
+   */
+  idPolicy?: IdPolicy;
 }
+
+/** See `ValidationOptions.idPolicy`. */
+export type IdPolicy = 'none' | 'namespace-prefix';
+
+/** See `TragetiStoreOptions.crossNamespaceLinks`. */
+export type CrossNamespaceLinkPolicy = 'warn' | 'reject';
 
 export interface TragetiStoreOptions {
   namespace: string;
@@ -790,6 +805,15 @@ export interface TragetiStoreOptions {
   rerankTimeoutMs?: number;
   /** Store-level default for `RetrievalQuery.rerankFailureMode`. Default `'throw'`. */
   rerankFailureMode?: RerankFailureMode;
+  /**
+   * What happens when a link's namespace, its source assertion's namespace and
+   * its target assertion's namespace are not all equal.
+   * - `'warn'` (default): the link is written and `TRGT_CROSS_NAMESPACE_LINK`
+   *   is logged when the two endpoints are in different namespaces.
+   * - `'reject'`: `writeLink` and bundle links fail with `ValidationError`.
+   *   Use this when namespaces isolate tenants or data subjects.
+   */
+  crossNamespaceLinks?: CrossNamespaceLinkPolicy;
   defaultFormatter?: ContextFormatter;
   validators?: AssertionValidator[];
   connectionVerifier?: ConnectionVerifier;
@@ -809,6 +833,15 @@ export interface CreateStoreOptions extends TragetiStoreOptions {
   database: string | Database;
   /** Forwarded to prepareDatabase() when `database` is a string. */
   prepare?: PrepareDatabaseOptions;
+  /**
+   * When true, `database` must be a connection the host has already opened;
+   * a string path is rejected with `ValidationError` before any file is
+   * opened or created. Hosts that encrypt the database (for example with
+   * SQLCipher) set this so that a path passed by mistake can never create an
+   * unencrypted file. trageti does not inspect whether the handle is keyed:
+   * encryption remains the host's responsibility. Default false.
+   */
+  requireHostHandle?: boolean;
   /** When true, close() also closes the underlying database. Defaults: true
    *  if `database` was a string (store opened it), false if a Database
    *  instance was passed in (caller owns it). */
