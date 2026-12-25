@@ -5,7 +5,8 @@
     "rootDir": ".",
     "baseUrl": ".",
     "paths": {
-      "trageti": ["./src/index.ts"]
+      "trageti": ["./src/index.ts"],
+      "trageti-embed-openai-compatible": ["./packages/trageti-embed-openai-compatible/src/index.ts"]
     }
   },
   "include": ["demos/**/*.ts", "src"],

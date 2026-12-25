@@ -5,6 +5,11 @@ export default defineConfig({
   resolve: {
     alias: {
       trageti: fileURLToPath(new URL('./src/index.ts', import.meta.url)),
+      // Demos import the companion package by name; resolve it to source so
+      // they run without a prior package build.
+      'trageti-embed-openai-compatible': fileURLToPath(
+        new URL('./packages/trageti-embed-openai-compatible/src/index.ts', import.meta.url),
+      ),
     },
   },
   test: {
