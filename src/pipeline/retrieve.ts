@@ -864,10 +864,15 @@ function runStep3Temporal(
   filters: CompiledExtensionFilters,
 ): Step3Row[] {
   const { conditions, params } = buildTemporalPredicate(query, filters);
+  // CROSS JOIN fixes the join order: SQLite never reorders it. The full-text
+  // index must be the outer loop, so the cost follows the number of matching
+  // rows. With a plain JOIN the planner drove from the assertions table and
+  // probed the full-text index once per valid assertion, which made every
+  // keyword query cost time proportional to the namespace size.
   const sql = `
     SELECT a.id AS assertion_id, bm25(trageti_fulltext) AS bm25_score
     FROM trageti_fulltext
-    JOIN trageti_assertions a ON a.rowid = trageti_fulltext.rowid
+    CROSS JOIN trageti_assertions a ON a.rowid = trageti_fulltext.rowid
     WHERE trageti_fulltext MATCH ?
       AND ${conditions.join(' AND ')}
     ORDER BY bm25(trageti_fulltext) ASC
