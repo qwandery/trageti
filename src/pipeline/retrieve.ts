@@ -174,7 +174,9 @@ export async function retrieve(
   const started = Date.now();
   const callMiddleware = query.middleware ?? [];
   const core = (q: RetrievalQuery): Promise<RetrievalResult> => retrieveCore(db, ctx, q);
-  const result = options.skipBefore ? await core(query) : await applyMiddlewareAsync(ctx.globalMiddleware, callMiddleware, query, core);
+  const result = options.skipBefore
+    ? await core(query)
+    : await applyMiddlewareAsync(ctx.globalMiddleware, callMiddleware, query, core);
   if (options.skipBefore) {
     result.results = applyAfterHooks(ctx.globalMiddleware, callMiddleware, result.results, query);
   }
@@ -294,10 +296,7 @@ async function retrieveCore(db: Database, ctx: RetrieveContext, query: Retrieval
     const dim = ctx.getDimension(query.namespace);
     const vectorError = vectorValidationError(query.queryEmbedding, dim, 'queryEmbedding');
     if (vectorError) {
-      throw new RetrievalInputError(
-        ErrorCode.RETRIEVAL_DIMENSION_MISMATCH,
-        vectorError,
-      );
+      throw new RetrievalInputError(ErrorCode.RETRIEVAL_DIMENSION_MISMATCH, vectorError);
     }
   }
 
@@ -331,9 +330,7 @@ async function retrieveCore(db: Database, ctx: RetrieveContext, query: Retrieval
   const step2Rows: Step2Row[] = [];
   if (applyVector && query.queryEmbedding) {
     const rows =
-      embeddingTable === null
-        ? []
-        : runStep2Temporal(db, embeddingTable, query, query.queryEmbedding, oversample);
+      embeddingTable === null ? [] : runStep2Temporal(db, embeddingTable, query, query.queryEmbedding, oversample);
     for (const r of rows) step2Rows.push(r);
   }
   debugStep(query, ctx.logger, 'semantic', {
@@ -395,9 +392,10 @@ async function retrieveCore(db: Database, ctx: RetrieveContext, query: Retrieval
     });
   }
 
-  const oversampledIds = useFtsBoundedTemporalSelection || useVectorBoundedTemporalSelection
-    ? [...candidateIds]
-    : [...candidateIds].filter((id) => step1Map.has(id));
+  const oversampledIds =
+    useFtsBoundedTemporalSelection || useVectorBoundedTemporalSelection
+      ? [...candidateIds]
+      : [...candidateIds].filter((id) => step1Map.has(id));
   const hydrated = ctx.assertionRepo.getByIds(oversampledIds);
   const hydratedById = new Map(hydrated.map((a) => [a.id, a]));
   const semanticById = new Map(step2Rows.map((r) => [r.assertion_id, r.semantic_distance]));
@@ -507,8 +505,10 @@ async function retrieveCore(db: Database, ctx: RetrieveContext, query: Retrieval
   };
   ranked.sort(byScoreThenTuple);
 
-  const reranker = query.reranker === null ? undefined : query.reranker ?? ctx.globalReranker;
-  const rerankCount = reranker ? Math.min(query.rerankCandidateLimit ?? limit * OVERSAMPLE_MULTIPLIER, ranked.length) : 0;
+  const reranker = query.reranker === null ? undefined : (query.reranker ?? ctx.globalReranker);
+  const rerankCount = reranker
+    ? Math.min(query.rerankCandidateLimit ?? limit * OVERSAMPLE_MULTIPLIER, ranked.length)
+    : 0;
   if (reranker && rerankCount > 0) {
     const rerankPool = ranked.slice(0, rerankCount);
     const rerankInputs: RerankCandidate[] = rerankPool.map((c) => ({
@@ -529,10 +529,7 @@ async function retrieveCore(db: Database, ctx: RetrieveContext, query: Retrieval
         ...(query.signal !== undefined && { signal: query.signal }),
       });
     } catch (err) {
-      throw new RetrievalInputError(
-        ErrorCode.RERANKER_ERROR,
-        `IRetrievalReranker.rerank failed: ${errorCodeOf(err)}`,
-      );
+      throw new RetrievalInputError(ErrorCode.RERANKER_ERROR, `IRetrievalReranker.rerank failed: ${errorCodeOf(err)}`);
     }
     if (rerankScores.length !== rerankPool.length) {
       throw new RetrievalInputError(

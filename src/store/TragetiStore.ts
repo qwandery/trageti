@@ -1070,7 +1070,10 @@ export class TragetiStore {
     }
     // The blocker check proved both exist; the guard narrows the types.
     if (!config || !provider) {
-      throw new TragetiError(ErrorCode.INTERNAL_INVARIANT, 'vector routing passed without namespace config or provider');
+      throw new TragetiError(
+        ErrorCode.INTERNAL_INVARIANT,
+        'vector routing passed without namespace config or provider',
+      );
     }
 
     // Pre-checks passed (provider resolvable, sqlite-vec loaded, namespace
@@ -1197,7 +1200,9 @@ export class TragetiStore {
         ? this.filterRequestedIndexingIds(namespace, assertionIds, options)
         : this.embeddingRepo.getMissingIndexingByIds(table, namespace, assertionIds, options);
     if (missingIds.length === 0) return [];
-    const assertionsById = new Map(this.assertionRepo.getByIds(missingIds).map((assertion) => [assertion.id, assertion]));
+    const assertionsById = new Map(
+      this.assertionRepo.getByIds(missingIds).map((assertion) => [assertion.id, assertion]),
+    );
     return missingIds.flatMap((id) => {
       const assertion = assertionsById.get(id);
       return assertion && assertion.namespace === namespace ? [{ id, content: assertion.content }] : [];
@@ -1240,7 +1245,9 @@ export class TragetiStore {
         .prepare('DELETE FROM trageti_links WHERE to_id IN (SELECT id FROM trageti_assertions WHERE namespace = ?)')
         .run(namespace);
       this.db
-        .prepare('DELETE FROM trageti_links WHERE source_episode_id IN (SELECT id FROM trageti_episodes WHERE namespace = ?)')
+        .prepare(
+          'DELETE FROM trageti_links WHERE source_episode_id IN (SELECT id FROM trageti_episodes WHERE namespace = ?)',
+        )
         .run(namespace);
       this.db.prepare('DELETE FROM trageti_assertions WHERE namespace = ?').run(namespace);
       this.db.prepare('DELETE FROM trageti_episodes WHERE namespace = ?').run(namespace);
@@ -1478,7 +1485,11 @@ export class TragetiStore {
       if (blocker) throw blocker.toError();
     }
     if (query.queryEmbedding) {
-      const vectorError = vectorValidationError(query.queryEmbedding, config?.embeddingDimension ?? null, 'queryEmbedding');
+      const vectorError = vectorValidationError(
+        query.queryEmbedding,
+        config?.embeddingDimension ?? null,
+        'queryEmbedding',
+      );
       if (vectorError) {
         throw new RetrievalInputError(ErrorCode.RETRIEVAL_DIMENSION_MISMATCH, vectorError);
       }
@@ -1788,12 +1799,15 @@ export class TragetiStore {
     }
   }
 
-  private namespaceLock(namespace: string): { operation: string; owner: string; acquired_at: string; heartbeat_at: string | null } | null {
+  private namespaceLock(
+    namespace: string,
+  ): { operation: string; owner: string; acquired_at: string; heartbeat_at: string | null } | null {
     return (
       this.db
-        .prepare<[string], { operation: string; owner: string; acquired_at: string; heartbeat_at: string | null }>(
-          'SELECT operation, owner, acquired_at, heartbeat_at FROM trageti_namespace_locks WHERE namespace = ?',
-        )
+        .prepare<
+          [string],
+          { operation: string; owner: string; acquired_at: string; heartbeat_at: string | null }
+        >('SELECT operation, owner, acquired_at, heartbeat_at FROM trageti_namespace_locks WHERE namespace = ?')
         .get(namespace) ?? null
     );
   }
@@ -1852,9 +1866,10 @@ export class TragetiStore {
 
   private cleanupOrphanStagingEmbeddingTables(): void {
     const referencedRows = this.db
-      .prepare<[], { embedding_table: string | null }>(
-        'SELECT embedding_table FROM trageti_namespaces WHERE embedding_table IS NOT NULL',
-      )
+      .prepare<
+        [],
+        { embedding_table: string | null }
+      >('SELECT embedding_table FROM trageti_namespaces WHERE embedding_table IS NOT NULL')
       .all();
     const referenced = new Set(referencedRows.flatMap((row) => (row.embedding_table ? [row.embedding_table] : [])));
     for (const table of this.embeddingRepo.listOrphanStagingTables(referenced)) {

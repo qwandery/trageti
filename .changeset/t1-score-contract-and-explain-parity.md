@@ -1,5 +1,5 @@
 ---
-"trageti": patch
+'trageti': patch
 ---
 
 Make result scores explain result order, and make `explain()` agree with `retrieve()`.

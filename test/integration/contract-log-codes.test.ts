@@ -40,7 +40,10 @@ async function writeEpisode(store: TragetiStore, namespace = NS, id = 'ep-1', co
   await store.writeEpisode({ id, namespace, position: 1, occurredAt: '', type: 'doc', content });
 }
 
-function assertion(id: string, overrides: { namespace?: string; episodeId?: string; supersedesId?: string; validFrom?: number } = {}) {
+function assertion(
+  id: string,
+  overrides: { namespace?: string; episodeId?: string; supersedesId?: string; validFrom?: number } = {},
+) {
   const episodeId = overrides.episodeId ?? 'ep-1';
   return {
     id,
@@ -207,7 +210,9 @@ describe('log codes without a prior test reference', () => {
     await first.writeAssertion(assertion('a-1'));
     await first.indexAssertion('a-1', new Float32Array([1, 0, 0, 0]));
     const orphan = 'trageti_embeddings_deadbeef_staging_crashed';
-    db.exec(`CREATE VIRTUAL TABLE "${orphan}" USING vec0(assertion_id TEXT PRIMARY KEY, embedding FLOAT[${String(DIM)}])`);
+    db.exec(
+      `CREATE VIRTUAL TABLE "${orphan}" USING vec0(assertion_id TEXT PRIMARY KEY, embedding FLOAT[${String(DIM)}])`,
+    );
 
     const log = capturingLogger();
     const reopened = await TragetiStore.create({
@@ -233,13 +238,22 @@ describe('SUPERSESSION_DEPTH_EXCEEDED', () => {
     await writeEpisode(store);
     for (let i = 0; i < length; i++) {
       await store.writeAssertion(
-        assertion(`v-${String(i)}`, i === 0 ? { validFrom: 1 } : { validFrom: i + 1, supersedesId: `v-${String(i - 1)}` }),
+        assertion(
+          `v-${String(i)}`,
+          i === 0 ? { validFrom: 1 } : { validFrom: i + 1, supersedesId: `v-${String(i - 1)}` },
+        ),
       );
     }
     return store;
   }
 
-  const trajectory = { namespace: NS, queryText: 'content', temporalAnchor: 5000, mode: 'trajectory', limit: 1 } as const;
+  const trajectory = {
+    namespace: NS,
+    queryText: 'content',
+    temporalAnchor: 5000,
+    mode: 'trajectory',
+    limit: 1,
+  } as const;
 
   it('a chain at the traversal limit is returned in full', async () => {
     const store = await chainStore(1001);
@@ -319,7 +333,10 @@ describe('metric names', () => {
       onProviderError: 'skip',
       batchSize: 1,
     });
-    expect(result).toMatchObject({ indexed: 1, skipped: [{ assertionId: 'a-bad', reason: 'EMBEDDING_PROVIDER_ERROR' }] });
+    expect(result).toMatchObject({
+      indexed: 1,
+      skipped: [{ assertionId: 'a-bad', reason: 'EMBEDDING_PROVIDER_ERROR' }],
+    });
 
     expect(m.named('trageti.indexBatch.indexed')).toMatchObject([{ kind: 'incr', fields: { count: 1 } }]);
     expect(m.named('trageti.indexBatch.skipped')).toMatchObject([{ kind: 'incr', fields: { count: 1 } }]);
@@ -341,7 +358,9 @@ describe('metric names', () => {
     });
     await writeEpisode(store);
     await store.writeAssertion(assertion('a-1'));
-    const result = await store.reindexNamespace(NS, { embeddingProvider: new MockEmbeddingProvider({ dimension: DIM }) });
+    const result = await store.reindexNamespace(NS, {
+      embeddingProvider: new MockEmbeddingProvider({ dimension: DIM }),
+    });
     expect(m.named('trageti.reindex.tookMs')).toMatchObject([{ kind: 'observe', value: result.durationMs }]);
     await store.close();
   });

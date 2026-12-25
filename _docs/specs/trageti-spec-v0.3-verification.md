@@ -176,72 +176,72 @@ Every `ErrorCode` value, `TRGT_*` log code and `trageti.*` metric name that exis
 
 ### Error codes
 
-| Error code | Implementation | Tests |
-| --- | --- | --- |
-| `VALIDATION_ERROR` | `src/errors/index.ts` `ValidationError`; write-path validation in `src/store/TragetiStore.ts` | `test/unit/errors.test.ts`, `test/integration/graph-traversal.test.ts`, `test/integration/id-scope.test.ts` |
-| `CONNECTION_VERIFICATION_ERROR` | `src/errors/index.ts` `ConnectionVerificationError`; `src/defaults/connection/DefaultConnectionVerifier.ts` | `test/unit/errors.test.ts`, `test/integration/connection-verifier.test.ts` |
-| `MIGRATION_ERROR` | `src/errors/index.ts` `MigrationError`; `src/db/migrations/runner.ts` | `test/unit/errors.test.ts`, `test/integration/migration-internals.test.ts` |
-| `SCHEMA_EXTENSION_ERROR` | `src/errors/index.ts` `SchemaExtensionError`; `src/db/schema/extensions.ts` | `test/unit/errors.test.ts`, `test/integration/schema-extension-read-surface.test.ts` |
-| `NAMESPACE_NOT_INITIALIZED` | `src/errors/index.ts` `NamespaceNotInitializedError`; `TragetiStore.ts` `requireNamespaceInit` | `test/unit/errors.test.ts`, `test/integration/store-lifecycle.test.ts` |
-| `NAMESPACE_HASH_COLLISION` | `src/errors/index.ts`; `src/db/repositories/NamespaceRepository.ts` | `test/unit/errors.test.ts` |
-| `NAMESPACE_OPERATION_LOCKED` | `TragetiStore.ts` `requireNamespaceUnlocked` (every mutation, including `advanced.closeAssertion`) | `test/integration/reindex-options.test.ts`, `test/integration/review-regressions.test.ts` |
-| `RETRIEVAL_VECTOR_INDEX_NOT_READY` | `TragetiStore.ts` `vectorRoutingBlocker`; `src/pipeline/retrieve.ts` `retrieveCore` | `test/integration/explain-retrieve-parity.test.ts`, `test/integration/store-edge-cases.test.ts` |
-| `RETRIEVAL_INVALID_RERANK_CANDIDATE_LIMIT` | `src/pipeline/retrieve.ts` `validateRetrievalQuery` | `test/integration/rerank-score-contract.test.ts` |
-| `RERANKER_ERROR` | `src/pipeline/retrieve.ts` rerank step | `test/integration/r7-conformance.test.ts` |
-| `RERANKER_INVALID_OUTPUT` | `src/pipeline/retrieve.ts` rerank step | `test/integration/r7-conformance.test.ts` |
-| `RERANKER_BATCH_LENGTH_MISMATCH` | `src/pipeline/retrieve.ts` rerank step | `test/integration/r7-conformance.test.ts` |
-| `SCORER_REQUIRES_BATCH_CONTEXT` | `src/defaults/scoring/LinearScorer.ts` | `test/unit/scorer-edge.test.ts` |
-| `TOKEN_COUNTER_ERROR` | `src/defaults/formatting/token-count.ts` | `test/integration/context-assembly.test.ts` |
-| `TOKEN_COUNTER_INVALID_OUTPUT` | `src/defaults/formatting/token-count.ts` | `test/integration/context-assembly.test.ts` |
-| `SUPERSESSION_DEPTH_EXCEEDED` | `src/db/repositories/AssertionRepository.ts` `assertSupersessionDepth` (trajectory chains; limit 1000 predecessors) | `test/integration/contract-log-codes.test.ts` |
+| Error code                                 | Implementation                                                                                                      | Tests                                                                                                       |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `VALIDATION_ERROR`                         | `src/errors/index.ts` `ValidationError`; write-path validation in `src/store/TragetiStore.ts`                       | `test/unit/errors.test.ts`, `test/integration/graph-traversal.test.ts`, `test/integration/id-scope.test.ts` |
+| `CONNECTION_VERIFICATION_ERROR`            | `src/errors/index.ts` `ConnectionVerificationError`; `src/defaults/connection/DefaultConnectionVerifier.ts`         | `test/unit/errors.test.ts`, `test/integration/connection-verifier.test.ts`                                  |
+| `MIGRATION_ERROR`                          | `src/errors/index.ts` `MigrationError`; `src/db/migrations/runner.ts`                                               | `test/unit/errors.test.ts`, `test/integration/migration-internals.test.ts`                                  |
+| `SCHEMA_EXTENSION_ERROR`                   | `src/errors/index.ts` `SchemaExtensionError`; `src/db/schema/extensions.ts`                                         | `test/unit/errors.test.ts`, `test/integration/schema-extension-read-surface.test.ts`                        |
+| `NAMESPACE_NOT_INITIALIZED`                | `src/errors/index.ts` `NamespaceNotInitializedError`; `TragetiStore.ts` `requireNamespaceInit`                      | `test/unit/errors.test.ts`, `test/integration/store-lifecycle.test.ts`                                      |
+| `NAMESPACE_HASH_COLLISION`                 | `src/errors/index.ts`; `src/db/repositories/NamespaceRepository.ts`                                                 | `test/unit/errors.test.ts`                                                                                  |
+| `NAMESPACE_OPERATION_LOCKED`               | `TragetiStore.ts` `requireNamespaceUnlocked` (every mutation, including `advanced.closeAssertion`)                  | `test/integration/reindex-options.test.ts`, `test/integration/review-regressions.test.ts`                   |
+| `RETRIEVAL_VECTOR_INDEX_NOT_READY`         | `TragetiStore.ts` `vectorRoutingBlocker`; `src/pipeline/retrieve.ts` `retrieveCore`                                 | `test/integration/explain-retrieve-parity.test.ts`, `test/integration/store-edge-cases.test.ts`             |
+| `RETRIEVAL_INVALID_RERANK_CANDIDATE_LIMIT` | `src/pipeline/retrieve.ts` `validateRetrievalQuery`                                                                 | `test/integration/rerank-score-contract.test.ts`                                                            |
+| `RERANKER_ERROR`                           | `src/pipeline/retrieve.ts` rerank step                                                                              | `test/integration/r7-conformance.test.ts`                                                                   |
+| `RERANKER_INVALID_OUTPUT`                  | `src/pipeline/retrieve.ts` rerank step                                                                              | `test/integration/r7-conformance.test.ts`                                                                   |
+| `RERANKER_BATCH_LENGTH_MISMATCH`           | `src/pipeline/retrieve.ts` rerank step                                                                              | `test/integration/r7-conformance.test.ts`                                                                   |
+| `SCORER_REQUIRES_BATCH_CONTEXT`            | `src/defaults/scoring/LinearScorer.ts`                                                                              | `test/unit/scorer-edge.test.ts`                                                                             |
+| `TOKEN_COUNTER_ERROR`                      | `src/defaults/formatting/token-count.ts`                                                                            | `test/integration/context-assembly.test.ts`                                                                 |
+| `TOKEN_COUNTER_INVALID_OUTPUT`             | `src/defaults/formatting/token-count.ts`                                                                            | `test/integration/context-assembly.test.ts`                                                                 |
+| `SUPERSESSION_DEPTH_EXCEEDED`              | `src/db/repositories/AssertionRepository.ts` `assertSupersessionDepth` (trajectory chains; limit 1000 predecessors) | `test/integration/contract-log-codes.test.ts`                                                               |
 
 ### Log codes
 
-| Log code | Level | Implementation | Tests |
-| --- | --- | --- | --- |
-| `TRGT_FOREIGN_KEYS_ENABLED` | debug | `src/defaults/connection/DefaultConnectionVerifier.ts` | `test/integration/contract-log-codes.test.ts` |
-| `TRGT_NON_WAL_MODE` | warn | `src/defaults/connection/DefaultConnectionVerifier.ts` | `test/integration/contract-log-codes.test.ts` |
-| `TRGT_EPISODE_CONTENT_LARGE` | warn | `TragetiStore.ts` `writeEpisode` | `test/integration/contract-log-codes.test.ts` |
-| `TRGT_CROSS_NAMESPACE_LINK` | warn | `TragetiStore.ts` `validateLinkReferences` | `test/integration/contract-log-codes.test.ts` |
-| `TRGT_DEPRECATED_USAGE` | warn, once per process | `TragetiStore.ts` `advanced.closeAssertion`; `src/internal/logger.ts` `emitOnce` | `test/integration/contract-log-codes.test.ts` |
-| `TRGT_CITATION_EXCERPT_MISSING` | warn | `TragetiStore.ts`; `src/defaults/validation/DefaultAssertionValidator.ts` | `test/unit/default-assertion-validator.test.ts`, `test/integration/r9-conformance.test.ts` |
-| `TRGT_MOCK_PROVIDER_NON_PRODUCTION` | warn, once per process | `src/defaults/providers/MockEmbeddingProvider.ts` | `test/unit/providers-tokenizer.test.ts` |
-| `TRGT_INDEX_BATCH_SKIPPED` | warn | `TragetiStore.ts` `indexBatch` | `test/integration/contract-log-codes.test.ts` |
-| `TRGT_PENDING_INDEXING_VECTORLESS` | debug | `TragetiStore.ts` `getPendingIndexing` | `test/integration/contract-log-codes.test.ts` |
-| `TRGT_MISSING_INDEXING_VECTORLESS` | debug | `TragetiStore.ts` `getMissingIndexing` | `test/integration/contract-log-codes.test.ts` |
-| `TRGT_NAMESPACE_VECTOR_UPGRADED` | info | `TragetiStore.ts` `upgradeNamespaceToVector` | `test/integration/contract-log-codes.test.ts` |
-| `TRGT_RETRIEVE_VECTOR_TABLE_MISSING` | debug | `TragetiStore.ts` `ensureVectorReadable` | `test/integration/contract-log-codes.test.ts` |
-| `TRGT_RETRIEVAL_DEBUG_HOOK_ERROR` | warn | `src/pipeline/retrieve.ts` `debugStep` | `test/integration/r7-conformance.test.ts` |
-| `TRGT_NAMESPACE_LOCK_STALE_CLEARED` | warn | `TragetiStore.ts` `clearStaleNamespaceLocks` | `test/integration/reindex-options.test.ts` |
-| `TRGT_ORPHAN_STAGING_EMBEDDING_TABLE_DROPPED` | warn | `TragetiStore.ts` `cleanupOrphanStagingEmbeddingTables`; `src/db/repositories/EmbeddingRepository.ts` `listOrphanStagingTables` (virtual tables only) | `test/integration/contract-log-codes.test.ts` |
+| Log code                                      | Level                  | Implementation                                                                                                                                        | Tests                                                                                      |
+| --------------------------------------------- | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `TRGT_FOREIGN_KEYS_ENABLED`                   | debug                  | `src/defaults/connection/DefaultConnectionVerifier.ts`                                                                                                | `test/integration/contract-log-codes.test.ts`                                              |
+| `TRGT_NON_WAL_MODE`                           | warn                   | `src/defaults/connection/DefaultConnectionVerifier.ts`                                                                                                | `test/integration/contract-log-codes.test.ts`                                              |
+| `TRGT_EPISODE_CONTENT_LARGE`                  | warn                   | `TragetiStore.ts` `writeEpisode`                                                                                                                      | `test/integration/contract-log-codes.test.ts`                                              |
+| `TRGT_CROSS_NAMESPACE_LINK`                   | warn                   | `TragetiStore.ts` `validateLinkReferences`                                                                                                            | `test/integration/contract-log-codes.test.ts`                                              |
+| `TRGT_DEPRECATED_USAGE`                       | warn, once per process | `TragetiStore.ts` `advanced.closeAssertion`; `src/internal/logger.ts` `emitOnce`                                                                      | `test/integration/contract-log-codes.test.ts`                                              |
+| `TRGT_CITATION_EXCERPT_MISSING`               | warn                   | `TragetiStore.ts`; `src/defaults/validation/DefaultAssertionValidator.ts`                                                                             | `test/unit/default-assertion-validator.test.ts`, `test/integration/r9-conformance.test.ts` |
+| `TRGT_MOCK_PROVIDER_NON_PRODUCTION`           | warn, once per process | `src/defaults/providers/MockEmbeddingProvider.ts`                                                                                                     | `test/unit/providers-tokenizer.test.ts`                                                    |
+| `TRGT_INDEX_BATCH_SKIPPED`                    | warn                   | `TragetiStore.ts` `indexBatch`                                                                                                                        | `test/integration/contract-log-codes.test.ts`                                              |
+| `TRGT_PENDING_INDEXING_VECTORLESS`            | debug                  | `TragetiStore.ts` `getPendingIndexing`                                                                                                                | `test/integration/contract-log-codes.test.ts`                                              |
+| `TRGT_MISSING_INDEXING_VECTORLESS`            | debug                  | `TragetiStore.ts` `getMissingIndexing`                                                                                                                | `test/integration/contract-log-codes.test.ts`                                              |
+| `TRGT_NAMESPACE_VECTOR_UPGRADED`              | info                   | `TragetiStore.ts` `upgradeNamespaceToVector`                                                                                                          | `test/integration/contract-log-codes.test.ts`                                              |
+| `TRGT_RETRIEVE_VECTOR_TABLE_MISSING`          | debug                  | `TragetiStore.ts` `ensureVectorReadable`                                                                                                              | `test/integration/contract-log-codes.test.ts`                                              |
+| `TRGT_RETRIEVAL_DEBUG_HOOK_ERROR`             | warn                   | `src/pipeline/retrieve.ts` `debugStep`                                                                                                                | `test/integration/r7-conformance.test.ts`                                                  |
+| `TRGT_NAMESPACE_LOCK_STALE_CLEARED`           | warn                   | `TragetiStore.ts` `clearStaleNamespaceLocks`                                                                                                          | `test/integration/reindex-options.test.ts`                                                 |
+| `TRGT_ORPHAN_STAGING_EMBEDDING_TABLE_DROPPED` | warn                   | `TragetiStore.ts` `cleanupOrphanStagingEmbeddingTables`; `src/db/repositories/EmbeddingRepository.ts` `listOrphanStagingTables` (virtual tables only) | `test/integration/contract-log-codes.test.ts`                                              |
 
 ### Metric names
 
 Metrics are emitted only when the host supplies a `Metrics` implementation. Fields carry counts and names, never content.
 
-| Metric | Kind | Implementation | Tests |
-| --- | --- | --- | --- |
-| `trageti.retrieve.tookMs` | observe | `src/pipeline/retrieve.ts` `retrieve` | `test/integration/contract-log-codes.test.ts` |
-| `trageti.retrieve.candidateCount` | observe | `src/pipeline/retrieve.ts` `retrieve` | `test/integration/contract-log-codes.test.ts` |
-| `trageti.indexBatch.indexed` | incr (`count`) | `TragetiStore.ts` `indexBatch` | `test/integration/contract-log-codes.test.ts` |
-| `trageti.indexBatch.skipped` | incr (`count`) | `TragetiStore.ts` `indexBatch` | `test/integration/contract-log-codes.test.ts` |
-| `trageti.embeddingProvider.failures` | incr (`count`) | `TragetiStore.ts` `indexBatch` | `test/integration/contract-log-codes.test.ts` |
-| `trageti.reindex.tookMs` | observe | `TragetiStore.ts` `reindexNamespace` | `test/integration/contract-log-codes.test.ts` |
+| Metric                               | Kind           | Implementation                        | Tests                                         |
+| ------------------------------------ | -------------- | ------------------------------------- | --------------------------------------------- |
+| `trageti.retrieve.tookMs`            | observe        | `src/pipeline/retrieve.ts` `retrieve` | `test/integration/contract-log-codes.test.ts` |
+| `trageti.retrieve.candidateCount`    | observe        | `src/pipeline/retrieve.ts` `retrieve` | `test/integration/contract-log-codes.test.ts` |
+| `trageti.indexBatch.indexed`         | incr (`count`) | `TragetiStore.ts` `indexBatch`        | `test/integration/contract-log-codes.test.ts` |
+| `trageti.indexBatch.skipped`         | incr (`count`) | `TragetiStore.ts` `indexBatch`        | `test/integration/contract-log-codes.test.ts` |
+| `trageti.embeddingProvider.failures` | incr (`count`) | `TragetiStore.ts` `indexBatch`        | `test/integration/contract-log-codes.test.ts` |
+| `trageti.reindex.tookMs`             | observe        | `TragetiStore.ts` `reindexNamespace`  | `test/integration/contract-log-codes.test.ts` |
 
 ### Contract changes on the 1.0 track
 
 These rows record behaviour that changed after `0.4.2-alpha.0` under the 1.0 roadmap (phase T1). Each is covered by an amendment item in the 1.0 amendment draft.
 
-| Amendment | Surface | Implementation | Tests |
-| --- | --- | --- | --- |
-| A-01 | Link `validFrom` must not predate either endpoint (`writeLink`, `writeEpisodeBundle`) | `TragetiStore.ts` `validateLinkReferences` | `test/integration/graph-traversal.test.ts`, `test/integration/write-episode-bundle.test.ts` |
-| A-02 | Traversal validates the origin assertion at the anchor | `src/defaults/graph/CTEGraphAdapter.ts` `findConnected`, `findPath` | `test/integration/graph-traversal.test.ts`, `test/integration/review-regressions.test.ts` |
-| A-04 | `advanced.closeAssertion` honours namespace operation locks | `TragetiStore.ts` `closeAssertionInternal` | `test/integration/reindex-options.test.ts` |
-| A-05 | `score` is the ordering score; `scores.{firstStage,rerank}` | `src/pipeline/retrieve.ts`; `src/domain/types.ts` `RetrievedAssertion` | `test/integration/rerank-score-contract.test.ts` |
-| A-06 | Rerank pool not smaller than `limit`; reranker ties use the determinism tuple | `src/pipeline/retrieve.ts` | `test/integration/rerank-score-contract.test.ts` |
-| A-08 | `explain()` throws the same typed error as `retrieve()` for vector-strategy blockers | `TragetiStore.ts` `vectorRoutingBlocker`, `explain` | `test/integration/explain-retrieve-parity.test.ts` |
-| — | Release metadata consistency | `scripts/check-release-metadata.mjs` | `test/unit/check-release-metadata.test.ts` |
-| — | IDs are database-global (README "Choosing IDs") | `src/db/repositories/*` primary keys | `test/integration/id-scope.test.ts` |
+| Amendment | Surface                                                                               | Implementation                                                         | Tests                                                                                       |
+| --------- | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| A-01      | Link `validFrom` must not predate either endpoint (`writeLink`, `writeEpisodeBundle`) | `TragetiStore.ts` `validateLinkReferences`                             | `test/integration/graph-traversal.test.ts`, `test/integration/write-episode-bundle.test.ts` |
+| A-02      | Traversal validates the origin assertion at the anchor                                | `src/defaults/graph/CTEGraphAdapter.ts` `findConnected`, `findPath`    | `test/integration/graph-traversal.test.ts`, `test/integration/review-regressions.test.ts`   |
+| A-04      | `advanced.closeAssertion` honours namespace operation locks                           | `TragetiStore.ts` `closeAssertionInternal`                             | `test/integration/reindex-options.test.ts`                                                  |
+| A-05      | `score` is the ordering score; `scores.{firstStage,rerank}`                           | `src/pipeline/retrieve.ts`; `src/domain/types.ts` `RetrievedAssertion` | `test/integration/rerank-score-contract.test.ts`                                            |
+| A-06      | Rerank pool not smaller than `limit`; reranker ties use the determinism tuple         | `src/pipeline/retrieve.ts`                                             | `test/integration/rerank-score-contract.test.ts`                                            |
+| A-08      | `explain()` throws the same typed error as `retrieve()` for vector-strategy blockers  | `TragetiStore.ts` `vectorRoutingBlocker`, `explain`                    | `test/integration/explain-retrieve-parity.test.ts`                                          |
+| —         | Release metadata consistency                                                          | `scripts/check-release-metadata.mjs`                                   | `test/unit/check-release-metadata.test.ts`                                                  |
+| —         | IDs are database-global (README "Choosing IDs")                                       | `src/db/repositories/*` primary keys                                   | `test/integration/id-scope.test.ts`                                                         |
 
 ## Documentation
 

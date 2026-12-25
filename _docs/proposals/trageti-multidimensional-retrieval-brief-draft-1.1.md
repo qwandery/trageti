@@ -89,10 +89,7 @@ Any record may carry multiple chains, positioning it simultaneously in several c
 await store.writeAssertion({
   claim: 'Client reports improved sleep following medication adjustment',
   validFrom: 15,
-  chains: [
-    'clinical > sleep > improvement > medication-change',
-    'client-42 > session-15 > outcome',
-  ],
+  chains: ['clinical > sleep > improvement > medication-change', 'client-42 > session-15 > outcome'],
 });
 ```
 
@@ -113,8 +110,8 @@ The cascade degrades gracefully — a relevance signal exists at every level of 
 ```typescript
 // Chain-scoped retrieval: the chain acts as both filter and ranking signal
 const results = await store.retrieve('sleep progress', {
-  scope: 'clinical > sleep',     // only records positioned under this path
-  mode: 'snapshot',              // only currently-valid assertions
+  scope: 'clinical > sleep', // only records positioned under this path
+  mode: 'snapshot', // only currently-valid assertions
 });
 
 // Each result explains its own relevance
@@ -155,9 +152,7 @@ The write path becomes a two-step conversation:
 
 ```typescript
 // Step 1: the library analyzes content and returns annotation context
-const ctx = await store.prepareWrite(
-  'Dec 11 — John spoke to Sally about the house on 37th Street in Westover'
-);
+const ctx = await store.prepareWrite('Dec 11 — John spoke to Sally about the house on 37th Street in Westover');
 
 ctx.terms;
 // → ['John', 'Sally', '37th Street', 'Westover', 'house']   (TF-IDF, deterministic)
@@ -172,10 +167,7 @@ ctx.suggestedChains;
 // Step 2: the agent (or AI) assembles final chains from these building blocks
 // and commits the write
 await ctx.commit({
-  chains: [
-    'contacts > sally-chen > properties > westover > 37th-street',
-    'team > john > activities > client-meetings',
-  ],
+  chains: ['contacts > sally-chen > properties > westover > 37th-street', 'team > john > activities > client-meetings'],
 });
 ```
 
@@ -183,7 +175,7 @@ Three stages, two of them fully deterministic:
 
 **Stage 1 — Key term extraction.** TF-IDF term weighting over the existing corpus identifies the content's most discriminating terms. No model call; sub-millisecond.
 
-**Stage 2 — Tag graph edge lookup.** Each term is searched via BM25 against the tag graph's nodes and *edges* — directed tag pairs, because edges carry structural context that isolated tags don't. Finding the edge `sally-chen > properties` tells the assembler an existing directed relationship to reuse. Sub-millisecond against a graph of hundreds to low thousands of nodes.
+**Stage 2 — Tag graph edge lookup.** Each term is searched via BM25 against the tag graph's nodes and _edges_ — directed tag pairs, because edges carry structural context that isolated tags don't. Finding the edge `sally-chen > properties` tells the assembler an existing directed relationship to reuse. Sub-millisecond against a graph of hundreds to low thousands of nodes.
 
 **Stage 3 — Constrained assembly.** The AI (at the agent layer) assembles complete chains from the retrieved building blocks, reusing existing paths and proposing new tags only where nothing fits. This is selection-and-combination, not open generation — a task small local models handle reliably, in under ~1,000 tokens. In well-established graph regions, the deterministic `suggestedChains` from Stage 2 are often sufficient with no AI call at all.
 
@@ -196,7 +188,7 @@ Layer 2's second pillar: the library establishes a **mathematically derived cove
 ```typescript
 const result = await ctx.commit({ chains: ['team > john > meetings'] });
 
-result.ok;        // → false
+result.ok; // → false
 result.uncovered; // → ['Sally', 'Westover', '37th Street']
 // The agent now has a bounded gap-filling task, not an open-ended
 // "did I annotate thoroughly enough?" judgment call.
@@ -231,7 +223,7 @@ Layer 3 promotes entities from string references to first-class temporal objects
 
 **Entities** are persistent objects of interest — clients, providers, medications, characters, locations, projects. They carry typed properties, each with its own temporal validity. Properties change over time; the entity persists as a stable reference point.
 
-**Relationships** are directed, typed edges between entities — and critically, they are *temporally scoped assertions about connections*, not static graph edges. "Client-42 is-treated-by Dr. Garcia" carries `validFrom: 16` (when care transferred), a confidence score, and provenance back to the episode documenting the transition. When Dr. Garcia hands off to another provider, the relationship is superseded, not overwritten — the care history remains queryable.
+**Relationships** are directed, typed edges between entities — and critically, they are _temporally scoped assertions about connections_, not static graph edges. "Client-42 is-treated-by Dr. Garcia" carries `validFrom: 16` (when care transferred), a confidence score, and provenance back to the episode documenting the transition. When Dr. Garcia hands off to another provider, the relationship is superseded, not overwritten — the care history remains queryable.
 
 ```typescript
 await store.writeEntity({
@@ -255,7 +247,7 @@ Entities and relationships participate in everything the previous layers built: 
 
 ### 5.2 Entity Co-occurrence Validation
 
-Layer 2's completeness machinery extends naturally: the library maintains a BM25-searchable entity index, and when new content mentions two or more known entities, a relationship annotation between them is *expected*. Missing relationships produce structured rejections, exactly like uncovered terms. Existing relationships between the co-occurring entities are surfaced in the write context so the agent can decide whether they already cover the new content.
+Layer 2's completeness machinery extends naturally: the library maintains a BM25-searchable entity index, and when new content mentions two or more known entities, a relationship annotation between them is _expected_. Missing relationships produce structured rejections, exactly like uncovered terms. Existing relationships between the co-occurring entities are surfaced in the write context so the agent can decide whether they already cover the new content.
 
 ```typescript
 const ctx = await store.prepareWrite('John met Sally to finalize the Westover listing');
@@ -321,7 +313,7 @@ Spatial support is backed by **SpatiaLite** — the SQLite-native spatial extens
 await store.writeEntity({
   id: 'dusty-gulch-saloon',
   type: 'location',
-  location: { lat: 41.74, lng: -111.83 },     // geometry property; R-tree indexed automatically
+  location: { lat: 41.74, lng: -111.83 }, // geometry property; R-tree indexed automatically
   chains: ['places > settlements > dusty-gulch'],
 });
 ```
@@ -333,14 +325,15 @@ One new filter parameter, composing with every existing dimension:
 ```typescript
 // Proximity: what's near this point?
 await store.retrieve('trouble brewing', {
-  near: { lat: 41.74, lng: -111.83, radius: 20_000 },   // meters
+  near: { lat: 41.74, lng: -111.83, radius: 20_000 }, // meters
   mode: 'snapshot',
 });
 
 // Or anchor on an entity's location
 await store.retrieve('recent events', {
   near: { entity: 'dusty-gulch-saloon', radius: 5_000 },
-  mode: 'window', range: [40, 55],
+  mode: 'window',
+  range: [40, 55],
 });
 ```
 
@@ -354,16 +347,18 @@ With Layer 4, a single retrieval call constrains by concept, time, connection, a
 // "What does Sheriff Cole currently know about cattle rustling
 //  near Dusty Gulch, through people he's met?"
 await store.retrieve('cattle rustling', {
-  scope: 'events > crimes',                              // concept
-  mode: 'snapshot', at: 47,                              // time
-  entity: 'sheriff-cole', traverse: { depth: 1 },         // connection
-  near: { entity: 'dusty-gulch', radius: 30_000 },        // place
+  scope: 'events > crimes', // concept
+  mode: 'snapshot',
+  at: 47, // time
+  entity: 'sheriff-cole',
+  traverse: { depth: 1 }, // connection
+  near: { entity: 'dusty-gulch', radius: 30_000 }, // place
 });
 ```
 
 Each dimension is optional; each one specified narrows the result set. No existing RAG library — flat, graph-based, or temporal — can express this query at all, let alone in one call.
 
-**Reference example.** A fiction-world simulation engine generates events for a frontier town. Before writing "the stagecoach robbery becomes common knowledge in Dusty Gulch," it queries what each character *could* know: events within plausible travel/communication range of their location, within the relevant time window, connected through their relationship network. Spatial scoping makes information propagation realistic by construction — characters in the distant capital don't mysteriously know about yesterday's robbery. The same dimensional composition serves field-service apps ("open issues near this technician, on equipment she's certified for"), clinical networks ("providers within the client's county currently accepting referrals"), and local-knowledge assistants.
+**Reference example.** A fiction-world simulation engine generates events for a frontier town. Before writing "the stagecoach robbery becomes common knowledge in Dusty Gulch," it queries what each character _could_ know: events within plausible travel/communication range of their location, within the relevant time window, connected through their relationship network. Spatial scoping makes information propagation realistic by construction — characters in the distant capital don't mysteriously know about yesterday's robbery. The same dimensional composition serves field-service apps ("open issues near this technician, on equipment she's certified for"), clinical networks ("providers within the client's county currently accepting referrals"), and local-knowledge assistants.
 
 ---
 
@@ -456,7 +451,7 @@ The expensive signals run on the fewest records. This is structural token-and-co
 
 ### 8.4 The Precision Inversion
 
-Traditional RAG demands a sophisticated consumer: elaborate query crafting, reranking, post-hoc filtering. This architecture inverts the burden. Each query dimension is a filter; dimensional intersection narrows multiplicatively; cascade tiers stratify whatever survives into well-separated relevance bands. Comprehensive annotation doesn't create noise — it creates precision surfaces queries cut across. In flat vector RAG, richer data makes retrieval fuzzier; here, richer annotation makes retrieval *sharper*.
+Traditional RAG demands a sophisticated consumer: elaborate query crafting, reranking, post-hoc filtering. This architecture inverts the burden. Each query dimension is a filter; dimensional intersection narrows multiplicatively; cascade tiers stratify whatever survives into well-separated relevance bands. Comprehensive annotation doesn't create noise — it creates precision surfaces queries cut across. In flat vector RAG, richer data makes retrieval fuzzier; here, richer annotation makes retrieval _sharper_.
 
 The consuming agent's job reduces to: state what you want across the dimensions you know, take the top results. Combined with interpretable match explanations and structured validation errors, the system is as easy to use stupidly as it is to use well — the intelligence lives in the library, which is precisely what makes it dependable infrastructure for small, resource-constrained local models.
 
@@ -470,18 +465,18 @@ Throughout, behavior follows a consistent configuration hierarchy: **sane defaul
 
 ### 9.1 Recall First: Ranking by Default, Filtering by Request
 
-A strict sequential cascade — chain scoring eliminating candidates before BM25 and vector ever run — is fast precisely because it is recall-risky. A record that is genuinely relevant but under-annotated would die at the first stage, and the signals that *would* have found it never get the chance. This failure mode is most severe early in a store's life, when annotation density is lowest — exactly when users form their first impression of retrieval quality.
+A strict sequential cascade — chain scoring eliminating candidates before BM25 and vector ever run — is fast precisely because it is recall-risky. A record that is genuinely relevant but under-annotated would die at the first stage, and the signals that _would_ have found it never get the chance. This failure mode is most severe early in a store's life, when annotation density is lowest — exactly when users form their first impression of retrieval quality.
 
 The library therefore treats the chain dimension as a **ranking signal by default and a hard filter only when explicitly scoped**:
 
-- `retrieve('sleep issues')` — chains *score*. Chain-matched records rank above fallback matches, but BM25 and vector search still run over the unscoped corpus. Under-annotated records surface, flagged as fallback matches (`signal: 'bm25-fallback'`) — which doubles as the Layer 2 coverage signal, turning every recall save into an annotation-gap report.
+- `retrieve('sleep issues')` — chains _score_. Chain-matched records rank above fallback matches, but BM25 and vector search still run over the unscoped corpus. Under-annotated records surface, flagged as fallback matches (`signal: 'bm25-fallback'`) — which doubles as the Layer 2 coverage signal, turning every recall save into an annotation-gap report.
 - `retrieve('sleep issues', { scope: 'clinical > sleep' })` — the caller has explicitly restricted concept space. Chain matching becomes a hard pre-filter, and the efficiency benefit of candidate elimination kicks in.
 
 The same principle generalizes: no dimension silently discards results the caller didn't ask to have discarded.
 
 ### 9.2 Constraints vs. Preferences
 
-`near: { radius: 20_000 }` can mean two different things: *"results outside 20km are wrong"* (a constraint — a character cannot know about events beyond plausible information range; a clinical query must not return another client's records) or *"prefer nearby"* (a preference — a perfect match at 25km should still appear, ranked lower). Conflating the two is how multi-dimensional systems quietly produce garbage: hard-filtering a preference yields empty sets; soft-scoring a constraint yields invalid results.
+`near: { radius: 20_000 }` can mean two different things: _"results outside 20km are wrong"_ (a constraint — a character cannot know about events beyond plausible information range; a clinical query must not return another client's records) or _"prefer nearby"_ (a preference — a perfect match at 25km should still appear, ranked lower). Conflating the two is how multi-dimensional systems quietly produce garbage: hard-filtering a preference yields empty sets; soft-scoring a constraint yields invalid results.
 
 The library makes the distinction explicit in query semantics, with per-dimension defaults chosen by the meaning of the parameter:
 
@@ -506,7 +501,7 @@ Cross-dimensional ranking has two failure modes at its extremes. **Strict lexico
 The library's default is the middle path: **banded scoring with bounded promotion**.
 
 1. The chain cascade tier (equality > specificity > similarity > direction > fallback) assigns each result to a coarse **relevance band**. Bands preserve interpretability: a result is explainably "in the specificity band."
-2. *Within* a band, a composed score of temporal recency, spatial proximity, traversal distance, and confidence performs fine ranking.
+2. _Within_ a band, a composed score of temporal recency, spatial proximity, traversal distance, and confidence performs fine ranking.
 3. **Cross-band promotion is allowed but bounded:** a sufficiently overwhelming within-band score (very recent, very near, directly related) may lift a result one band — never more. The single tunable is the promotion threshold, not a weight vector.
 
 Defaults make this invisible to most consumers. Library configuration exposes the promotion threshold and within-band weighting; the custom surface accepts a caller-supplied scoring function for consumers whose ranking semantics the defaults cannot express:
@@ -514,7 +509,7 @@ Defaults make this invisible to most consumers. Library configuration exposes th
 ```typescript
 const store = new Trageti('./knowledge.db', {
   scoring: {
-    promotionThreshold: 0.9,          // library-level tuning
+    promotionThreshold: 0.9, // library-level tuning
     // or full custom control:
     rank: (candidate, signals) => myDomainScore(candidate, signals),
   },
@@ -523,7 +518,7 @@ const store = new Trageti('./knowledge.db', {
 
 ### 9.4 Selectivity-Ordered Constraint Application
 
-"Cheapest signal first" is the right *cost* ordering, but *selectivity* is what actually shrinks candidate sets — and selectivity is query-dependent. `scope: 'clinical'` in a clinical store eliminates almost nothing; a three-position temporal window eliminates almost everything. Applying a non-selective constraint first is pure overhead.
+"Cheapest signal first" is the right _cost_ ordering, but _selectivity_ is what actually shrinks candidate sets — and selectivity is query-dependent. `scope: 'clinical'` in a clinical store eliminates almost nothing; a three-position temporal window eliminates almost everything. Applying a non-selective constraint first is pure overhead.
 
 Each dimension's index can estimate its match count cheaply before a full pass: a COUNT on a chain prefix index, an R-tree bounding-box count, an FTS5 match estimate. The library runs these estimates and applies constraints in ascending order of estimated survivors — a miniature query planner costing a few index counts per retrieval. Consumers never see this; a query-level escape hatch (`planner: 'fixed'` with an explicit dimension order) exists for pathological cases and benchmarking.
 
@@ -534,16 +529,16 @@ Intersecting four constraints can legitimately yield zero results — and a bare
 ```typescript
 const result = await store.retrieve('cattle rustling', { ...fourConstraints });
 
-result.results;       // → []
-result.diagnostics;   // → { survivors: { scope: 41, temporal: 38, traverse: 12, spatial: 0 } }
-result.relaxations;   // → [{ dimension: 'near', suggestion: { radius: 75_000 }, wouldMatch: 4 }]
+result.results; // → []
+result.diagnostics; // → { survivors: { scope: 41, temporal: 38, traverse: 12, spatial: 0 } }
+result.relaxations; // → [{ dimension: 'near', suggestion: { radius: 75_000 }, wouldMatch: 4 }]
 ```
 
 The library never auto-relaxes a constraint behind the caller's back — that would violate the constraint/preference contract of 9.2. Preferences degrade gracefully by design (they only ever rank); constraints fail loudly with actionable guidance. The agent decides whether relaxation is semantically acceptable.
 
 ### 9.6 Performance Posture: Honest at Target Scale
 
-Trageti targets thousands to low hundreds of thousands of records, single-user, on local commodity hardware. At that scale, SQLite FTS5 answers in milliseconds and even unindexed vector scans via sqlite-vec are tolerable. The dimensional cascade's *speed* benefit is real but secondary; its **primary value is precision and interpretability** — fewer, better-ranked, explainable results that fit a small model's context window. The brief claims capability, not enterprise-scale throughput.
+Trageti targets thousands to low hundreds of thousands of records, single-user, on local commodity hardware. At that scale, SQLite FTS5 answers in milliseconds and even unindexed vector scans via sqlite-vec are tolerable. The dimensional cascade's _speed_ benefit is real but secondary; its **primary value is precision and interpretability** — fewer, better-ranked, explainable results that fit a small model's context window. The brief claims capability, not enterprise-scale throughput.
 
 Where performance does warrant genuine design care:
 
@@ -611,13 +606,13 @@ Ingestion, annotation, vocabulary growth, graph updates, index maintenance — a
 
 ## 12. Implementation Sequence
 
-| Layer/Phase | Version | Contents | Independently delivers |
-|-------|---------|----------|------------------------|
-| 1 | Tag chains, cascade scoring, chain-scoped retrieval | Interpretable categorical retrieval; cheap pre-filtering |
-| 2 | Materialized tag graph, retrieve-before-write, term coverage validation, reverse-BM25 suggestion, self-test, coverage signals | Deterministic completeness; annotation integrity at scale |
-| 3 | Entities, relationships, co-occurrence validation, traversal, Graph mode | Full temporal knowledge graph |
-| 4 | SpatiaLite geometry properties, R-tree indexing, proximity filtering | Four-dimensional retrieval |
-| 5 | Sources/citations, budgets, diagnostics, depth limits, intention inference | Production polish, added on demonstrated need |
+| Layer/Phase | Version                                                                                                                       | Contents                                                  | Independently delivers |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- | ---------------------- |
+| 1           | Tag chains, cascade scoring, chain-scoped retrieval                                                                           | Interpretable categorical retrieval; cheap pre-filtering  |
+| 2           | Materialized tag graph, retrieve-before-write, term coverage validation, reverse-BM25 suggestion, self-test, coverage signals | Deterministic completeness; annotation integrity at scale |
+| 3           | Entities, relationships, co-occurrence validation, traversal, Graph mode                                                      | Full temporal knowledge graph                             |
+| 4           | SpatiaLite geometry properties, R-tree indexing, proximity filtering                                                          | Four-dimensional retrieval                                |
+| 5           | Sources/citations, budgets, diagnostics, depth limits, intention inference                                                    | Production polish, added on demonstrated need             |
 
 Each layer is shippable, valuable, and publishable on its own. Development stops being speculative at every boundary: if a consuming application doesn't need the next layer yet, the current layer stands complete.
 
@@ -665,4 +660,4 @@ Zhang, C. et al. (2025). TeaRAG: A Token-Efficient Agentic Retrieval-Augmented G
 
 ---
 
-*This document is a theoretical technical brief. API examples are illustrative proposals, not finalized signatures; storage schemas and benchmark evaluations are deferred to per-layer specification work.*
+_This document is a theoretical technical brief. API examples are illustrative proposals, not finalized signatures; storage schemas and benchmark evaluations are deferred to per-layer specification work._

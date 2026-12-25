@@ -1320,11 +1320,13 @@ function enforceProviderSession(
 }
 
 function readProviderSession(path: string, sessionName: string): ProviderSessionFile {
-  return readJsonOrNull(path, (parsed) => validateProviderSession(parsed, path, sessionName)) ?? {
-    version: 1,
-    scenario: sessionName,
-    providers: {},
-  };
+  return (
+    readJsonOrNull(path, (parsed) => validateProviderSession(parsed, path, sessionName)) ?? {
+      version: 1,
+      scenario: sessionName,
+      providers: {},
+    }
+  );
 }
 
 function validateProviderSession(parsed: unknown, path: string, sessionName: string): ProviderSessionFile {

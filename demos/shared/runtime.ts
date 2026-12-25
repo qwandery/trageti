@@ -192,7 +192,9 @@ export function validateDemoMetadata(options: {
       >('SELECT demo_name, data_version, extraction_hash, embedding_hash, embedding_dimension, mode FROM demo_run_metadata WHERE demo_name = ?')
       .get(options.demoName);
     if (!existing) throw new Error(`Demo database "${options.database}" has no metadata row for ${options.demoName}.`);
-    const mismatches = Object.entries(expected).filter(([key, value]) => existing[key as keyof typeof expected] !== value);
+    const mismatches = Object.entries(expected).filter(
+      ([key, value]) => existing[key as keyof typeof expected] !== value,
+    );
     if (mismatches.length > 0) {
       throw new Error(`Demo database "${options.database}" was built with different provider/data provenance.`);
     }
@@ -248,9 +250,7 @@ function cachedEmbeddingProvider(options: {
           text,
         }),
       );
-      const missing = texts
-        .map((text, index) => ({ text, index }))
-        .filter(({ index }) => vectors[index] === null);
+      const missing = texts.map((text, index) => ({ text, index })).filter(({ index }) => vectors[index] === null);
       if (missing.length > 0) {
         const computed = await provider.embed(
           missing.map((item) => item.text),
@@ -509,12 +509,16 @@ export async function ingestPreparedUnits(options: {
       manifest.units[unit.id] = { status: 'stored', extractionHash, expected };
       writeRunManifest(manifest);
     }
-    await indexExpectedAssertions(options.store, result.assertions.map((a) => a.id), {
-      episode,
-      providerLabel: options.providers.embedder.label,
-      embeddingDimension: options.providers.provenance.embedding.dimension,
-      trace: options.trace,
-    });
+    await indexExpectedAssertions(
+      options.store,
+      result.assertions.map((a) => a.id),
+      {
+        episode,
+        providerLabel: options.providers.embedder.label,
+        embeddingDimension: options.providers.provenance.embedding.dimension,
+        trace: options.trace,
+      },
+    );
     if (manifest !== null) {
       manifest.units[unit.id] = { status: 'complete', extractionHash, expected };
       writeRunManifest(manifest);
@@ -755,9 +759,11 @@ async function unitMatchesContract(
     return { ok: false, reason: `assertion IDs differ for episode "${episode.id}"` };
   }
   const links = await store.getLinksByIds(expected.linkIds);
-  if (links.length !== expected.linkIds.length) return { ok: false, reason: `link IDs differ for episode "${episode.id}"` };
+  if (links.length !== expected.linkIds.length)
+    return { ok: false, reason: `link IDs differ for episode "${episode.id}"` };
   const actualHash = unitHash(episode, assertions, links);
-  if (actualHash !== expected.unitHash) return { ok: false, reason: `stored row hash differs for episode "${episode.id}"` };
+  if (actualHash !== expected.unitHash)
+    return { ok: false, reason: `stored row hash differs for episode "${episode.id}"` };
   return { ok: true };
 }
 
@@ -809,7 +815,11 @@ function unitHash(
   }).slice(0, 32);
 }
 
-async function writeResultBundle(store: TragetiStore, episode: NewEpisodeInput, result: ExtractionResult): Promise<void> {
+async function writeResultBundle(
+  store: TragetiStore,
+  episode: NewEpisodeInput,
+  result: ExtractionResult,
+): Promise<void> {
   if ('writeEpisodeBundle' in store && typeof store.writeEpisodeBundle === 'function') {
     await store.writeEpisodeBundle({ episode, assertions: result.assertions, links: result.links });
     return;

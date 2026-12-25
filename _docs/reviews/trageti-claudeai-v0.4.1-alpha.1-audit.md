@@ -4,24 +4,24 @@
 **Supersedes:** the v0.4.1-alpha.0 audit (`72d19b5`). Single authoritative findings doc; F1–F10 carried forward with alpha.1 status.
 **Method:** Re-cloned at the new HEAD and diffed against `72d19b5`. Read the full `retrieve.ts` hybrid path, the new `runStep2Temporal`, the candidate-assembly block, the v003 migration, and the reindex/repository diffs.
 
-**Headline:** alpha.1 landed real improvements — the graph-expansion N+1 (F5) is fixed and now temporally correct, and the namespace lock gained a heartbeat (F8). **But the priority item, F1, is *not* fixed.** The retrieval refactor that touched the vector path is a performance change orthogonal to the hybrid-recall defect; the candidate set is still vector-bounded.
+**Headline:** alpha.1 landed real improvements — the graph-expansion N+1 (F5) is fixed and now temporally correct, and the namespace lock gained a heartbeat (F8). **But the priority item, F1, is _not_ fixed.** The retrieval refactor that touched the vector path is a performance change orthogonal to the hybrid-recall defect; the candidate set is still vector-bounded.
 
 ---
 
 ## Status at a glance
 
-| ID | Finding | Severity | alpha.1 status |
-|----|---------|----------|----------------|
-| **F1** | **Hybrid recall bounded to vector candidate set** | **HIGH** | **NOT FIXED** — perf refactor only; recall ceiling intact |
-| F2 | Context-assembly ceiling + misleading coverage count | Medium | Unchanged (`assemble.ts` untouched) |
-| F3 | No reranking stage | **Required** (opt-in, pluggable) | Not present |
-| F4 | Token budget is a char heuristic | Docs **mandatory**; pluggable tokenizer recommended | Not addressed |
-| F5 | N+1 in graph expansion | Medium | **FIXED** — batched + temporally correct |
-| F6 | CTE BFS scaling on dense graphs | Low | Code +24 lines; needs implementer-facing docs |
-| F7 | Orphan staging tables on crash | Low | Appears unaddressed — verify |
-| F8 | Cross-process races | Low–Med | **Partially fixed** — lock heartbeat added; init/create race likely remains |
-| F9 | Prerelease on `latest` dist-tag | Low | Verify at publish |
-| F10 | Mandatory citations raise trial friction | Self-citation helper **mandatory** | Not present |
+| ID     | Finding                                              | Severity                                            | alpha.1 status                                                              |
+| ------ | ---------------------------------------------------- | --------------------------------------------------- | --------------------------------------------------------------------------- |
+| **F1** | **Hybrid recall bounded to vector candidate set**    | **HIGH**                                            | **NOT FIXED** — perf refactor only; recall ceiling intact                   |
+| F2     | Context-assembly ceiling + misleading coverage count | Medium                                              | Unchanged (`assemble.ts` untouched)                                         |
+| F3     | No reranking stage                                   | **Required** (opt-in, pluggable)                    | Not present                                                                 |
+| F4     | Token budget is a char heuristic                     | Docs **mandatory**; pluggable tokenizer recommended | Not addressed                                                               |
+| F5     | N+1 in graph expansion                               | Medium                                              | **FIXED** — batched + temporally correct                                    |
+| F6     | CTE BFS scaling on dense graphs                      | Low                                                 | Code +24 lines; needs implementer-facing docs                               |
+| F7     | Orphan staging tables on crash                       | Low                                                 | Appears unaddressed — verify                                                |
+| F8     | Cross-process races                                  | Low–Med                                             | **Partially fixed** — lock heartbeat added; init/create race likely remains |
+| F9     | Prerelease on `latest` dist-tag                      | Low                                                 | Verify at publish                                                           |
+| F10    | Mandatory citations raise trial friction             | Self-citation helper **mandatory**                  | Not present                                                                 |
 
 ---
 
@@ -31,7 +31,7 @@
 
 ### What alpha.1 changed (and why it doesn't fix F1)
 
-The vector step was refactored from `runStep2` to `runStep2Temporal`. Old path materialized every temporal-candidate id in JS, built a JSON array, and constrained the vec0 search to it. New path pushes the temporal predicate directly into the vec0 SQL (`WHERE assertion_id IN (SELECT id FROM trageti_assertions WHERE <temporal conditions>) ORDER BY semantic_distance ASC LIMIT oversample`). That's a legitimate performance win — it avoids materializing the candidate list — and it's the right direction. **But it only changes *how vector selects its own candidates*. It does not make BM25 an independent retriever.**
+The vector step was refactored from `runStep2` to `runStep2Temporal`. Old path materialized every temporal-candidate id in JS, built a JSON array, and constrained the vec0 search to it. New path pushes the temporal predicate directly into the vec0 SQL (`WHERE assertion_id IN (SELECT id FROM trageti_assertions WHERE <temporal conditions>) ORDER BY semantic_distance ASC LIMIT oversample`). That's a legitimate performance win — it avoids materializing the candidate list — and it's the right direction. **But it only changes _how vector selects its own candidates_. It does not make BM25 an independent retriever.**
 
 In the hybrid+vector path today (`src/pipeline/retrieve.ts`):
 
@@ -49,10 +49,10 @@ The defect is in **candidate generation**, not fusion. `RRFScorer` is correct an
 
 That's it. Everything downstream already supports this:
 
-- **Partial membership is already handled.** The candidate assembly sets `semanticDistance: semanticById.get(id) ?? null` and `bm25Score: bm25Map.get(id) ?? null`. A bm25-only candidate arrives with a null semantic distance; a vector-only candidate with a null BM25 score. `RRFScorer` ranks each signal over the candidates that *have* that signal and contributes nothing for a missing one — which is already how the three-signal fusion (semantic + BM25 + recency) works, since recency isn't present on every candidate. **No scorer change. No new edge case.**
+- **Partial membership is already handled.** The candidate assembly sets `semanticDistance: semanticById.get(id) ?? null` and `bm25Score: bm25Map.get(id) ?? null`. A bm25-only candidate arrives with a null semantic distance; a vector-only candidate with a null BM25 score. `RRFScorer` ranks each signal over the candidates that _have_ that signal and contributes nothing for a missing one — which is already how the three-signal fusion (semantic + BM25 + recency) works, since recency isn't present on every candidate. **No scorer change. No new edge case.**
 - **Hydration already works for the union.** Under `useVectorBoundedTemporalSelection`, `oversampledIds = [...candidateIds]` (no `step1Map` filter), and the hydrated rows are written back into `step1Map`. BM25-only ids hydrate via the same `getByIds` call and get their `step1Row`. The union fix is compatible with the alpha.1 refactor as written.
 
-### What *does* change, and must be validated deliberately
+### What _does_ change, and must be validated deliberately
 
 - **Result membership changes**, not just ordering — documents will surface that literally could not before. That is the fix working.
 - **BM25 rank values change** for documents already in the pool: today a doc's BM25 rank is its position among the vector picks; after the union it's its position in BM25's own top-N. Same `RRFScorer`, different (correct) input ranks → different output ordering. Validate the new ranking against intent; don't be surprised by it.

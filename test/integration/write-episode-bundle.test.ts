@@ -16,10 +16,7 @@ describe('writeEpisodeBundle', () => {
         type: 'demo',
         content: 'episode one',
       },
-      assertions: [
-        assertion('a-1', 'ep-1', 'first assertion'),
-        assertion('a-2', 'ep-1', 'second assertion'),
-      ],
+      assertions: [assertion('a-1', 'ep-1', 'first assertion'), assertion('a-2', 'ep-1', 'second assertion')],
       links: [
         {
           id: 'l-1',
@@ -73,16 +70,18 @@ describe('writeEpisodeBundle', () => {
     ).rejects.toThrow();
 
     expect(await store.getEpisode('ep-2')).toBeNull();
-    const predecessor = db.prepare<[string], { valid_until: number | null }>(
-      'SELECT valid_until FROM trageti_assertions WHERE id = ?',
-    ).get('a-1');
+    const predecessor = db
+      .prepare<[string], { valid_until: number | null }>('SELECT valid_until FROM trageti_assertions WHERE id = ?')
+      .get('a-1');
     expect(predecessor?.valid_until).toBeNull();
   });
 
   it('runs configured assertion validators for bundled assertions', async () => {
     const validator: AssertionValidator = {
       validate(assertion: NormalizedNewAssertion) {
-        return assertion.type === 'blocked' ? { valid: false, errors: ['blocked type rejected'] } : { valid: true, errors: [] };
+        return assertion.type === 'blocked'
+          ? { valid: false, errors: ['blocked type rejected'] }
+          : { valid: true, errors: [] };
       },
     };
     const store = await TragetiStore.create({

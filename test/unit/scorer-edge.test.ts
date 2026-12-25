@@ -75,11 +75,14 @@ describe('LinearScorer.scoreBatch', () => {
   });
 
   it('supports anchor-distance recency as an opt-in mode', () => {
-    const anchorScorer = new LinearScorer({ recencyMode: 'anchor-distance', weights: { semantic: 0, keyword: 0, recency: 1 } });
-    const scores = anchorScorer.scoreBatch([
-      candidate({ semanticDistance: 0.2, position: 1 }),
-      candidate({ semanticDistance: 0.2, position: 9 }),
-    ], ctx);
+    const anchorScorer = new LinearScorer({
+      recencyMode: 'anchor-distance',
+      weights: { semantic: 0, keyword: 0, recency: 1 },
+    });
+    const scores = anchorScorer.scoreBatch(
+      [candidate({ semanticDistance: 0.2, position: 1 }), candidate({ semanticDistance: 0.2, position: 9 })],
+      ctx,
+    );
     expect(scores[1]).toBeGreaterThan(scores[0] ?? 0);
   });
 });

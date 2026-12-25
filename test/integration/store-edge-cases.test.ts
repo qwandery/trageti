@@ -4,7 +4,13 @@ import { TragetiStore } from '../../src/store/TragetiStore.js';
 import { MockEmbeddingProvider } from '../../src/defaults/providers/MockEmbeddingProvider.js';
 import type { EmbeddingProvider, RetrievalMiddleware } from '../../src/domain/types.js';
 import type { Logger } from '../../src/internal/logger.js';
-import { EmbeddingProviderError, ErrorCode, IndexingError, ReindexError, ValidationError } from '../../src/errors/index.js';
+import {
+  EmbeddingProviderError,
+  ErrorCode,
+  IndexingError,
+  ReindexError,
+  ValidationError,
+} from '../../src/errors/index.js';
 import { citationFor } from '../fixtures/scenario.js';
 
 const DIM = 4;

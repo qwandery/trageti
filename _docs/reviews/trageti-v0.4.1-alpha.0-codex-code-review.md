@@ -14,16 +14,16 @@ The remaining highest-impact flaws are in graph temporal semantics and migration
 
 ## Findings
 
-| Priority | Finding | Location |
-| --- | --- | --- |
-| P1 | Graph expansion can attach assertions that are not valid at the retrieval anchor. | `src/pipeline/retrieve.ts:488`, `src/pipeline/retrieve.ts:500` |
-| P1 | `getConnected()` can return future or expired assertions because traversal filters only links, then hydrates assertions by ID. | `src/defaults/graph/CTEGraphAdapter.ts:72`, `src/pipeline/graph.ts:59` |
-| P1 | The migration runner does not reject a database with a future schema version. | `src/db/migrations/runner.ts:33` |
-| P2 | Namespace operation locks can be cleared while the owning operation is still running. | `src/store/TragetiStore.ts:1632`, `src/store/TragetiStore.ts:1650` |
-| P2 | Embeddings and query vectors are checked only for length, not finite numeric values. | `src/store/TragetiStore.ts:611`, `src/pipeline/retrieve.ts:276`, `src/defaults/providers/RawVectorProvider.ts:21` |
-| P2 | The public `requiresForeignKeyToggle` migration flag is exposed but ignored by the runner. | `src/db/migrations/runner.ts:43` |
-| P3 | Mixed-case schema extension columns are lower-cased in the extension cache, which can make extension bags lose values. | `src/db/schema/extensions.ts:10`, `src/db/repositories/AssertionRepository.ts:285` |
-| P3 | `initNamespace(..., { config })` silently ignores config updates for existing namespaces. | `src/db/repositories/NamespaceRepository.ts:53` |
+| Priority | Finding                                                                                                                        | Location                                                                                                          |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| P1       | Graph expansion can attach assertions that are not valid at the retrieval anchor.                                              | `src/pipeline/retrieve.ts:488`, `src/pipeline/retrieve.ts:500`                                                    |
+| P1       | `getConnected()` can return future or expired assertions because traversal filters only links, then hydrates assertions by ID. | `src/defaults/graph/CTEGraphAdapter.ts:72`, `src/pipeline/graph.ts:59`                                            |
+| P1       | The migration runner does not reject a database with a future schema version.                                                  | `src/db/migrations/runner.ts:33`                                                                                  |
+| P2       | Namespace operation locks can be cleared while the owning operation is still running.                                          | `src/store/TragetiStore.ts:1632`, `src/store/TragetiStore.ts:1650`                                                |
+| P2       | Embeddings and query vectors are checked only for length, not finite numeric values.                                           | `src/store/TragetiStore.ts:611`, `src/pipeline/retrieve.ts:276`, `src/defaults/providers/RawVectorProvider.ts:21` |
+| P2       | The public `requiresForeignKeyToggle` migration flag is exposed but ignored by the runner.                                     | `src/db/migrations/runner.ts:43`                                                                                  |
+| P3       | Mixed-case schema extension columns are lower-cased in the extension cache, which can make extension bags lose values.         | `src/db/schema/extensions.ts:10`, `src/db/repositories/AssertionRepository.ts:285`                                |
+| P3       | `initNamespace(..., { config })` silently ignores config updates for existing namespaces.                                      | `src/db/repositories/NamespaceRepository.ts:53`                                                                   |
 
 ## Details
 
@@ -191,19 +191,19 @@ Date: 2026-06-22
 
 After comparing this review with Claude Code's v0.4.1-alpha.0 review, the following additional items are confirmed and should be fixed before promotion:
 
-| Priority | Finding | Resolution |
-| --- | --- | --- |
-| P1 | `close()` rejects already-admitted in-flight operations after async boundaries because `closing` is treated the same as `closed`. | Reject only new operations during drain; allow tracked operations to finish. |
-| P1 | `close()` can leave the store in a `closing` but not `closed` state if middleware disposal, logger flush, or DB close throws. | Always transition to terminal closed state in `finally`; collect cleanup failures and rethrow after cleanup. |
-| P2 | Duplicate caller-provided assertion, episode, link, and citation IDs surface raw SQLite constraint errors. | Convert duplicate IDs to typed `ValidationError`s, with repository-level constraint mapping as a race fallback. |
-| P2 | Provider-derived query embeddings with wrong dimensions are reported as caller `queryEmbedding` errors. | Validate provider output immediately and throw provider-specific errors. |
-| P2 | `getPositionRange()` uses only active assertions, which can distort recency scoring for historical or supersession-heavy namespaces. | Use the full namespace assertion range and update scoring-context documentation accordingly. |
-| P2 | Indexing status and reindex scope are inconsistent for active-only vs historical embeddings. | Preserve historical indexing by default, and add explicit active-only indexing/reindex options. |
-| P2 | `getMissingIndexing()` throws for vectorless namespaces while `getPendingIndexing()` returns `[]`. | Return `[]` for vectorless namespaces. |
-| P3 | Supersession-chain CTEs rely on write validation instead of constraining recursive traversal to one namespace. | Add namespace constraints to recursive chain traversal. |
-| P3 | Large vector retrieval candidate sets are serialized through JSON and `json_each(?)`. | Push temporal filtering into vector SQL instead of materializing the full candidate set in JS. |
-| P3 | `isSqliteVecLoaded()` caches `false` permanently. | Re-probe when the cached value is `false`; keep caching `true`. |
-| Security hardening | Extension table `createSQL` is executed as arbitrary SQL from trusted caller configuration. | Validate it as one `CREATE TABLE IF NOT EXISTS <declared table>` statement before execution. |
+| Priority           | Finding                                                                                                                              | Resolution                                                                                                      |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| P1                 | `close()` rejects already-admitted in-flight operations after async boundaries because `closing` is treated the same as `closed`.    | Reject only new operations during drain; allow tracked operations to finish.                                    |
+| P1                 | `close()` can leave the store in a `closing` but not `closed` state if middleware disposal, logger flush, or DB close throws.        | Always transition to terminal closed state in `finally`; collect cleanup failures and rethrow after cleanup.    |
+| P2                 | Duplicate caller-provided assertion, episode, link, and citation IDs surface raw SQLite constraint errors.                           | Convert duplicate IDs to typed `ValidationError`s, with repository-level constraint mapping as a race fallback. |
+| P2                 | Provider-derived query embeddings with wrong dimensions are reported as caller `queryEmbedding` errors.                              | Validate provider output immediately and throw provider-specific errors.                                        |
+| P2                 | `getPositionRange()` uses only active assertions, which can distort recency scoring for historical or supersession-heavy namespaces. | Use the full namespace assertion range and update scoring-context documentation accordingly.                    |
+| P2                 | Indexing status and reindex scope are inconsistent for active-only vs historical embeddings.                                         | Preserve historical indexing by default, and add explicit active-only indexing/reindex options.                 |
+| P2                 | `getMissingIndexing()` throws for vectorless namespaces while `getPendingIndexing()` returns `[]`.                                   | Return `[]` for vectorless namespaces.                                                                          |
+| P3                 | Supersession-chain CTEs rely on write validation instead of constraining recursive traversal to one namespace.                       | Add namespace constraints to recursive chain traversal.                                                         |
+| P3                 | Large vector retrieval candidate sets are serialized through JSON and `json_each(?)`.                                                | Push temporal filtering into vector SQL instead of materializing the full candidate set in JS.                  |
+| P3                 | `isSqliteVecLoaded()` caches `false` permanently.                                                                                    | Re-probe when the cached value is `false`; keep caching `true`.                                                 |
+| Security hardening | Extension table `createSQL` is executed as arbitrary SQL from trusted caller configuration.                                          | Validate it as one `CREATE TABLE IF NOT EXISTS <declared table>` statement before execution.                    |
 
 Claude Code's stale-embedding finding is valid only as an indexing-contract concern, not as a reason to delete superseded embeddings by default. Superseded embeddings are required for historical vector retrieval and for `includeSuperseded` workflows, so ordinary supersession must not delete them. Active-only cleanup belongs behind an explicit active-only reindex/maintenance option.
 

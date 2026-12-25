@@ -14,28 +14,28 @@ This expanded revision adds concrete remediation proposals, alternatives, trade-
 
 ## Findings
 
-| Priority | Finding | Location |
-| --- | --- | --- |
-| P1 | `RetrievalMiddleware.before()` runs after provider-derived query embedding, so middleware can change the query while vector search still uses the old embedding. | `src/store/TragetiStore.ts:902`, `src/pipeline/middleware.ts:20` |
-| P1 | `writeEpisodeBundle()` bypasses configured `AssertionValidator`s, unlike `writeAssertion()`. | `src/store/TragetiStore.ts:363`, `src/store/TragetiStore.ts:454` |
-| P1 | Supersession closes are unconditional, allowing duplicate bundle replacements or cross-connection races to overwrite a predecessor's `valid_until`. | `src/store/TragetiStore.ts:421`, `src/db/repositories/AssertionRepository.ts:70` |
-| P1 | Staging-swap reindex can omit assertions written or indexed while provider calls are in flight, then swap to an index missing those rows. | `src/pipeline/reindex.ts:110`, `src/pipeline/reindex.ts:250` |
-| P1 | `getMissingIndexing(namespace, ids)` can return assertion content from another namespace. | `src/store/TragetiStore.ts:1078`, `src/db/repositories/EmbeddingRepository.ts:111` |
-| P2 | `trustedCustomTokenizer: true` permits raw tokenizer strings to be interpolated into FTS DDL. | `src/internal/tokenizer.ts:30`, `src/store/TragetiStore.ts:1280`, `src/store/TragetiStore.ts:1757`, `src/db/migrations/v001_baseline.ts:115` |
-| P2 | `prepareDatabase({ pragmas })` interpolates custom PRAGMA keys and values without validation. | `src/defaults/connection/prepareDatabase.ts:20` |
-| P2 | `assembleContext().coverage.positionRange` is computed from all retrieved assertions, not the assertions actually rendered after formatter truncation/reordering. | `src/pipeline/assemble.ts:48`, `src/pipeline/assemble.ts:51` |
-| P2 | `getConnected()` hydrates connected assertions with an N+1 query pattern instead of the existing batched repository method. | `src/pipeline/graph.ts:57` |
-| P2 | Vector-readiness routing is inconsistent for vector-configured namespaces whose vec0 table is missing. | `src/store/TragetiStore.ts:943`, `src/store/TragetiStore.ts:1642`, `src/pipeline/retrieve.ts:214` |
-| P2 | `LinearScorer.score()` and `LinearScorer.scoreBatch()` normalize BM25 differently, so the public convenience method can disagree with pipeline scoring. | `src/defaults/scoring/LinearScorer.ts:56`, `src/defaults/scoring/LinearScorer.ts:78` |
-| P2 | Supersession recursive CTEs have no explicit depth guard or cycle detection. | `src/db/repositories/AssertionRepository.ts:151`, `src/db/repositories/AssertionRepository.ts:199`, `src/db/repositories/AssertionRepository.ts:226` |
-| P2 | `getTemporalSnapshot()` applies array filters in JavaScript after hydrating all temporal candidates and citations. | `src/pipeline/snapshot.ts:10`, `src/pipeline/snapshot.ts:17` |
-| P2 | `assembleContext()` does not expose or propagate several key retrieval filters. | `src/domain/types.ts:352`, `src/pipeline/assemble.ts:21` |
-| P2 | `writeEpisodeBundle()` silently allows cross-namespace existing link endpoints without the warning emitted by `writeLink()`. | `src/store/TragetiStore.ts:403`, `src/store/TragetiStore.ts:560` |
-| P3 | The default scorers' recency terms are monotonic by assertion position but not distance-sensitive to `temporalAnchor`. | `src/defaults/scoring/RRFScorer.ts:46`, `src/defaults/scoring/LinearScorer.ts:24` |
-| P3 | `embeddingTableCache` is written and deleted but never read. | `src/store/TragetiStore.ts:185`, `src/store/TragetiStore.ts:1659`, `src/store/TragetiStore.ts:1699` |
-| P3 | Store construction mutates a process-global default logger. | `src/store/TragetiStore.ts:231`, `src/internal/logger.ts:103` |
-| P3 | `isSqliteVecLoaded()` executes `SELECT vec_version()` repeatedly instead of caching connection-level capability. | `src/store/TragetiStore.ts:1209`, `src/store/TragetiStore.ts:1704` |
-| P3 | `deleteNamespace()` uses a broad `OR` delete with multiple subqueries for cross-namespace cleanup; this should be benchmarked or split for large link tables. | `src/store/TragetiStore.ts:1119` |
+| Priority | Finding                                                                                                                                                           | Location                                                                                                                                             |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P1       | `RetrievalMiddleware.before()` runs after provider-derived query embedding, so middleware can change the query while vector search still uses the old embedding.  | `src/store/TragetiStore.ts:902`, `src/pipeline/middleware.ts:20`                                                                                     |
+| P1       | `writeEpisodeBundle()` bypasses configured `AssertionValidator`s, unlike `writeAssertion()`.                                                                      | `src/store/TragetiStore.ts:363`, `src/store/TragetiStore.ts:454`                                                                                     |
+| P1       | Supersession closes are unconditional, allowing duplicate bundle replacements or cross-connection races to overwrite a predecessor's `valid_until`.               | `src/store/TragetiStore.ts:421`, `src/db/repositories/AssertionRepository.ts:70`                                                                     |
+| P1       | Staging-swap reindex can omit assertions written or indexed while provider calls are in flight, then swap to an index missing those rows.                         | `src/pipeline/reindex.ts:110`, `src/pipeline/reindex.ts:250`                                                                                         |
+| P1       | `getMissingIndexing(namespace, ids)` can return assertion content from another namespace.                                                                         | `src/store/TragetiStore.ts:1078`, `src/db/repositories/EmbeddingRepository.ts:111`                                                                   |
+| P2       | `trustedCustomTokenizer: true` permits raw tokenizer strings to be interpolated into FTS DDL.                                                                     | `src/internal/tokenizer.ts:30`, `src/store/TragetiStore.ts:1280`, `src/store/TragetiStore.ts:1757`, `src/db/migrations/v001_baseline.ts:115`         |
+| P2       | `prepareDatabase({ pragmas })` interpolates custom PRAGMA keys and values without validation.                                                                     | `src/defaults/connection/prepareDatabase.ts:20`                                                                                                      |
+| P2       | `assembleContext().coverage.positionRange` is computed from all retrieved assertions, not the assertions actually rendered after formatter truncation/reordering. | `src/pipeline/assemble.ts:48`, `src/pipeline/assemble.ts:51`                                                                                         |
+| P2       | `getConnected()` hydrates connected assertions with an N+1 query pattern instead of the existing batched repository method.                                       | `src/pipeline/graph.ts:57`                                                                                                                           |
+| P2       | Vector-readiness routing is inconsistent for vector-configured namespaces whose vec0 table is missing.                                                            | `src/store/TragetiStore.ts:943`, `src/store/TragetiStore.ts:1642`, `src/pipeline/retrieve.ts:214`                                                    |
+| P2       | `LinearScorer.score()` and `LinearScorer.scoreBatch()` normalize BM25 differently, so the public convenience method can disagree with pipeline scoring.           | `src/defaults/scoring/LinearScorer.ts:56`, `src/defaults/scoring/LinearScorer.ts:78`                                                                 |
+| P2       | Supersession recursive CTEs have no explicit depth guard or cycle detection.                                                                                      | `src/db/repositories/AssertionRepository.ts:151`, `src/db/repositories/AssertionRepository.ts:199`, `src/db/repositories/AssertionRepository.ts:226` |
+| P2       | `getTemporalSnapshot()` applies array filters in JavaScript after hydrating all temporal candidates and citations.                                                | `src/pipeline/snapshot.ts:10`, `src/pipeline/snapshot.ts:17`                                                                                         |
+| P2       | `assembleContext()` does not expose or propagate several key retrieval filters.                                                                                   | `src/domain/types.ts:352`, `src/pipeline/assemble.ts:21`                                                                                             |
+| P2       | `writeEpisodeBundle()` silently allows cross-namespace existing link endpoints without the warning emitted by `writeLink()`.                                      | `src/store/TragetiStore.ts:403`, `src/store/TragetiStore.ts:560`                                                                                     |
+| P3       | The default scorers' recency terms are monotonic by assertion position but not distance-sensitive to `temporalAnchor`.                                            | `src/defaults/scoring/RRFScorer.ts:46`, `src/defaults/scoring/LinearScorer.ts:24`                                                                    |
+| P3       | `embeddingTableCache` is written and deleted but never read.                                                                                                      | `src/store/TragetiStore.ts:185`, `src/store/TragetiStore.ts:1659`, `src/store/TragetiStore.ts:1699`                                                  |
+| P3       | Store construction mutates a process-global default logger.                                                                                                       | `src/store/TragetiStore.ts:231`, `src/internal/logger.ts:103`                                                                                        |
+| P3       | `isSqliteVecLoaded()` executes `SELECT vec_version()` repeatedly instead of caching connection-level capability.                                                  | `src/store/TragetiStore.ts:1209`, `src/store/TragetiStore.ts:1704`                                                                                   |
+| P3       | `deleteNamespace()` uses a broad `OR` delete with multiple subqueries for cross-namespace cleanup; this should be benchmarked or split for large link tables.     | `src/store/TragetiStore.ts:1119`                                                                                                                     |
 
 ## Details
 
@@ -228,7 +228,7 @@ Tests:
 The tokenizer config is interpolated into DDL as:
 
 ```ts
-tokenize='${tokenizeArg}'
+tokenize = '${tokenizeArg}';
 ```
 
 `validateTokenizer()` skips all checks when `trustedCustomTokenizer: true`. The public type comment says the caller must fully trust the tokenizer and notes that the library interpolates it without checks, so this is not an undocumented remote vulnerability. It is still a dangerous API footgun: any application that loads tokenizer config from JSON/env/admin UI can turn this into arbitrary DDL execution during init/rebuild.
@@ -499,8 +499,8 @@ Primary proposal:
 - Add an optional anchor-distance recency mode:
 
 ```ts
-new RRFScorer({ recencyMode: 'position-rank' | 'anchor-distance' })
-new LinearScorer({ recencyMode: 'namespace-position' | 'anchor-distance' })
+new RRFScorer({ recencyMode: 'position-rank' | 'anchor-distance' });
+new LinearScorer({ recencyMode: 'namespace-position' | 'anchor-distance' });
 ```
 
 - For anchor-distance, score candidates by `1 / (1 + max(0, temporalAnchor - candidate.position))`, optionally normalized within the candidate set.

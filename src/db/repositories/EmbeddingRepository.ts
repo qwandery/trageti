@@ -109,7 +109,10 @@ export class EmbeddingRepository {
    * Used when the vec0 table does not exist yet — every active assertion is
    * pending by definition.
    */
-  getAllContent(namespace: string, options: { includeSuperseded?: boolean } = {}): Array<{ id: string; content: string }> {
+  getAllContent(
+    namespace: string,
+    options: { includeSuperseded?: boolean } = {},
+  ): Array<{ id: string; content: string }> {
     const activeOnly = options.includeSuperseded !== true ? 'AND valid_until IS NULL' : '';
     return this.db
       .prepare<

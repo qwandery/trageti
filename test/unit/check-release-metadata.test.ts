@@ -39,7 +39,10 @@ function fixture(f: Fixture): string {
     }),
   );
   if (f.changelogVersion !== null) {
-    writeFileSync(join(dir, 'CHANGELOG.md'), `# Changelog\n\n## ${f.changelogVersion ?? f.version}\n\n- change\n\n## 0.0.1\n`);
+    writeFileSync(
+      join(dir, 'CHANGELOG.md'),
+      `# Changelog\n\n## ${f.changelogVersion ?? f.version}\n\n- change\n\n## 0.0.1\n`,
+    );
   }
   if (f.pre) {
     mkdirSync(join(dir, '.changeset'));
@@ -70,7 +73,11 @@ describe('check-release-metadata', () => {
   });
 
   const failures: Array<[string, Fixture, string]> = [
-    ['a stale lockfile version', { ...ALPHA, lockVersion: '1.2.3-alpha.3' }, 'package-lock.json: "version" is 1.2.3-alpha.3'],
+    [
+      'a stale lockfile version',
+      { ...ALPHA, lockVersion: '1.2.3-alpha.3' },
+      'package-lock.json: "version" is 1.2.3-alpha.3',
+    ],
     [
       'a stale lockfile root package version',
       { ...ALPHA, lockRootVersion: '1.2.3-alpha.3' },
@@ -80,15 +87,31 @@ describe('check-release-metadata', () => {
     ['a missing changelog', { ...ALPHA, changelogVersion: null }, 'CHANGELOG.md: file not found'],
     ['a prerelease without pre mode', { ...ALPHA, pre: null }, 'pre mode is not active'],
     ['a prerelease with pre mode exited', { ...ALPHA, pre: { mode: 'exit', tag: 'alpha' } }, 'pre mode is not active'],
-    ['a pre tag that differs from the version', { ...ALPHA, pre: { mode: 'pre', tag: 'beta' } }, 'tag is beta, expected alpha'],
-    ['a prerelease that would publish to latest', { ...ALPHA, publishTag: null }, 'publishConfig.tag is undefined, expected alpha'],
-    ['a prerelease with the wrong publish tag', { ...ALPHA, publishTag: 'latest' }, 'publishConfig.tag is latest, expected alpha'],
+    [
+      'a pre tag that differs from the version',
+      { ...ALPHA, pre: { mode: 'pre', tag: 'beta' } },
+      'tag is beta, expected alpha',
+    ],
+    [
+      'a prerelease that would publish to latest',
+      { ...ALPHA, publishTag: null },
+      'publishConfig.tag is undefined, expected alpha',
+    ],
+    [
+      'a prerelease with the wrong publish tag',
+      { ...ALPHA, publishTag: 'latest' },
+      'publishConfig.tag is latest, expected alpha',
+    ],
     [
       'a stable version while pre mode is active',
       { version: '1.2.3', pre: { mode: 'pre', tag: 'rc' } },
       'pre mode is active (tag rc), but 1.2.3 is a stable version',
     ],
-    ['a stable version with a prerelease publish tag', { version: '1.2.3', publishTag: 'alpha' }, 'publishConfig.tag is alpha'],
+    [
+      'a stable version with a prerelease publish tag',
+      { version: '1.2.3', publishTag: 'alpha' },
+      'publishConfig.tag is alpha',
+    ],
   ];
 
   for (const [name, f, message] of failures) {

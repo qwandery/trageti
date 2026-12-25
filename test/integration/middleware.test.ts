@@ -1,7 +1,12 @@
 import { describe, it, expect, vi } from 'vitest';
 import { openTestDb } from '../helpers/openTestDb.js';
 import { TragetiStore } from '../../src/store/TragetiStore.js';
-import type { EmbeddingProvider, RetrievalMiddleware, RetrievalQuery, RetrievedAssertion } from '../../src/domain/types.js';
+import type {
+  EmbeddingProvider,
+  RetrievalMiddleware,
+  RetrievalQuery,
+  RetrievedAssertion,
+} from '../../src/domain/types.js';
 import { citationFor } from '../fixtures/scenario.js';
 
 const NS = 'test-ns';

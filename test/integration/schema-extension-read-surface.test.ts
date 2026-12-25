@@ -151,7 +151,7 @@ describe('schema extension read surface', () => {
             {
               table: 'trageti_assertions',
               column: 'bad',
-              definition: "TEXT; DROP TABLE trageti_assertions",
+              definition: 'TEXT; DROP TABLE trageti_assertions',
             },
           ],
         },

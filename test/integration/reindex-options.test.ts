@@ -151,7 +151,11 @@ describe('reindexNamespace — staging-swap', () => {
     });
     expect(skipped.indexed).toBe(0);
     expect(skipped.skipped).toEqual([
-      { assertionId: 'a-1', reason: ErrorCode.NAMESPACE_OPERATION_LOCKED, errorCode: ErrorCode.NAMESPACE_OPERATION_LOCKED },
+      {
+        assertionId: 'a-1',
+        reason: ErrorCode.NAMESPACE_OPERATION_LOCKED,
+        errorCode: ErrorCode.NAMESPACE_OPERATION_LOCKED,
+      },
     ]);
 
     await expect(store.deleteNamespace('rx-locked')).rejects.toMatchObject({

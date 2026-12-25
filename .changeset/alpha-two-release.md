@@ -1,5 +1,5 @@
 ---
-"trageti": patch
+'trageti': patch
 ---
 
 Resolve the v0.4.1-alpha.1 revised review findings for the 0.4.2 alpha line.

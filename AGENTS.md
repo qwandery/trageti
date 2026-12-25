@@ -23,14 +23,14 @@ Guidance for AI agents working in this repository. `CLAUDE.md` imports this file
 
 ## Project structure
 
-| Path | Contents |
-| --- | --- |
-| `src/` | Library source: `TragetiStore`, retrieval engine, schema migrations (`src/db/migrations/`), errors (`src/errors/`), logger (`src/internal/logger.ts`) |
-| `test/` | `unit/`, `integration/` (real `better-sqlite3` and `sqlite-vec`) and `e2e/` |
-| `demos/` | Demo applications (see the demos spec) |
-| `_docs/specs/` | Specifications; the index is `README.md` |
-| `_docs/plans/`, `_docs/reviews/`, `_docs/proposals/`, `_docs/dev/` | Roadmap, code reviews, proposals, engineer guide |
-| `.changeset/` | Changesets release management |
+| Path                                                               | Contents                                                                                                                                              |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/`                                                             | Library source: `TragetiStore`, retrieval engine, schema migrations (`src/db/migrations/`), errors (`src/errors/`), logger (`src/internal/logger.ts`) |
+| `test/`                                                            | `unit/`, `integration/` (real `better-sqlite3` and `sqlite-vec`) and `e2e/`                                                                           |
+| `demos/`                                                           | Demo applications (see the demos spec)                                                                                                                |
+| `_docs/specs/`                                                     | Specifications; the index is `README.md`                                                                                                              |
+| `_docs/plans/`, `_docs/reviews/`, `_docs/proposals/`, `_docs/dev/` | Roadmap, code reviews, proposals, engineer guide                                                                                                      |
+| `.changeset/`                                                      | Changesets release management                                                                                                                         |
 
 - **Adapt, do not duplicate.** Search the repository before adding a system, service or persistence path. Extend the existing seam so that each role has one authoritative implementation.
 - **Follow the patterns already present**: naming, layering, error handling and test style.

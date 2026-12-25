@@ -1,5 +1,5 @@
 ---
-"trageti": patch
+'trageti': patch
 ---
 
 Close the open P1 findings on link temporal consistency and `closeAssertion` locking.

@@ -71,7 +71,11 @@ class BatchFallbackProvider implements EmbeddingProvider {
   }
 }
 
-async function seedBasic(store: TragetiStore, namespace: string, ids = { episode: 'ep-1', assertion: 'a-1' }): Promise<void> {
+async function seedBasic(
+  store: TragetiStore,
+  namespace: string,
+  ids = { episode: 'ep-1', assertion: 'a-1' },
+): Promise<void> {
   await store.writeEpisode({
     id: ids.episode,
     namespace,
@@ -100,7 +104,11 @@ describe('v0.4.1 review regressions - lifecycle and errors', () => {
   it('close drains already-started provider indexing instead of rejecting it mid-flight', async () => {
     const db = openTestDb();
     const provider = new DeferredProvider();
-    const store = new TragetiStore(db, { namespace: 'close-drain', embeddingDimension: DIM, embeddingProvider: provider });
+    const store = new TragetiStore(db, {
+      namespace: 'close-drain',
+      embeddingDimension: DIM,
+      embeddingProvider: provider,
+    });
     await store.init();
     await seedBasic(store, 'close-drain');
 
@@ -498,9 +506,7 @@ describe('v0.4.1 review regressions - migrations, locks, vectors, and extensions
     const supplied = await store.indexBatch([{ assertionId: 'a-1', embedding: [Number.NaN, 0, 0, 0] }], {
       onProviderError: 'skip',
     });
-    expect(supplied.skipped).toEqual([
-      expect.objectContaining({ assertionId: 'a-1', errorCode: 'EMBEDDING_INVALID' }),
-    ]);
+    expect(supplied.skipped).toEqual([expect.objectContaining({ assertionId: 'a-1', errorCode: 'EMBEDDING_INVALID' })]);
 
     const derived = await store.indexBatch([{ assertionId: 'a-1' }], { onProviderError: 'skip' });
     expect(derived.skipped).toEqual([
@@ -600,19 +606,15 @@ describe('v0.4.1 review regressions - migrations, locks, vectors, and extensions
 
     expect((await store.getStats('indexing')).positionRange).toEqual({ min: 1, max: 10 });
     expect((await store.getPendingIndexing('indexing')).map((row) => row.id)).toEqual(['new']);
-    expect((await store.getPendingIndexing('indexing', { includeSuperseded: true })).map((row) => row.id).sort()).toEqual([
-      'new',
-      'old',
-    ]);
+    expect(
+      (await store.getPendingIndexing('indexing', { includeSuperseded: true })).map((row) => row.id).sort(),
+    ).toEqual(['new', 'old']);
     expect((await store.getMissingIndexing('indexing', ['old', 'new'])).map((row) => row.id)).toEqual(['new']);
     expect(
       (await store.getMissingIndexing('indexing', ['old', 'new'], { includeSuperseded: true }))
         .map((row) => row.id)
         .sort(),
-    ).toEqual([
-      'new',
-      'old',
-    ]);
+    ).toEqual(['new', 'old']);
 
     expect((await store.reindexNamespace('indexing')).reindexed).toBe(2);
     expect((await store.getStats('indexing')).indexedCount).toBe(2);

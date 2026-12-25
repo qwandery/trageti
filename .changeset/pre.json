@@ -4,8 +4,5 @@
   "initialVersions": {
     "trageti": "0.4.1"
   },
-  "changesets": [
-    "alpha-one-release",
-    "alpha-two-release"
-  ]
+  "changesets": ["alpha-one-release", "alpha-two-release"]
 }

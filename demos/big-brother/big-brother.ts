@@ -388,8 +388,10 @@ async function captureScreenshots(options: {
     const record = { id, path, mimeType: 'image/png', capturedAt, position: i + 1 };
     records.push(record);
     if (options.manifest) {
-      options.manifest.captures = [...options.manifest.captures.filter((item) => item.position !== record.position), record]
-        .sort((a, b) => a.position - b.position);
+      options.manifest.captures = [
+        ...options.manifest.captures.filter((item) => item.position !== record.position),
+        record,
+      ].sort((a, b) => a.position - b.position);
       writePrepareManifest(options.manifest);
     }
     options.progress?.captureDone?.({ index: i + 1, total: options.count, path });

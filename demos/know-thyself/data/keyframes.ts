@@ -15,7 +15,7 @@ export const defaultKeyframes: readonly string[] = [
   'v0.1.0-alpha.0',
   'v0.2.0-alpha.0',
   'v0.3.0-alpha.0',
-  'v0.3.0-alpha.2'
+  'v0.3.0-alpha.2',
 ];
 
 // export const keyframes: readonly Keyframe[] = [

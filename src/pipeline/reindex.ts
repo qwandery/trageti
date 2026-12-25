@@ -111,10 +111,7 @@ export async function reindexNamespace(
   try {
     const maxRowid =
       db
-        .prepare<
-          [string],
-          { max_rowid: number | null }
-        >(
+        .prepare<[string], { max_rowid: number | null }>(
           `SELECT MAX(rowid) AS max_rowid
            FROM trageti_assertions
            WHERE namespace = ?

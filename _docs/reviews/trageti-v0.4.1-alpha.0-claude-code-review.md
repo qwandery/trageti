@@ -21,22 +21,22 @@ The three highest-impact findings are:
 
 ## Findings Summary
 
-| # | Sev | Finding | Primary Location |
-|---|-----|---------|-----------------|
-| 1 | P1 | `close()` rejects in-flight operations mid-execution | `TragetiStore.ts:1429,1601,618` |
-| 2 | P1 | Duplicate caller IDs produce raw SQLite errors, not typed errors | `AssertionRepository.ts:48`, `EpisodeRepository.ts:43`, `LinkRepository.ts:49` |
-| 3 | P1 | `close()` leaves store in limbo if middleware `dispose()` throws | `TragetiStore.ts:1427-1439` |
-| 4 | P2 | `getPositionRange` scoped to active assertions distorts scorer recency | `NamespaceRepository.ts:117-125` |
-| 5 | P2 | `resolveQueryEmbedding` dimension mismatch surfaces as misleading "queryEmbedding" error | `TragetiStore.ts:1004,retrieve.ts:276-283` |
-| 6 | P2 | `reindexNamespace` indexes all assertions; `getPendingIndexing` reports only active — inconsistent contract | `reindex.ts:121`, `EmbeddingRepository.ts:74-83` |
-| 7 | P2 | `getMissingIndexing` throws on vectorless namespaces; `getPendingIndexing` returns `[]` — inconsistent degradation | `TragetiStore.ts:1088` vs `866-893` |
-| 8 | P2 | Stale vec0 embeddings for superseded assertions are never cleaned | `AssertionRepository.ts:75-79`, `EmbeddingRepository.ts:49-53` |
-| 9 | P3 | `deleteNamespace` has redundant link-deletion queries | `TragetiStore.ts:1127-1136` |
-| 10 | P3 | `getSupersessionChain(s)` has no namespace constraint (relies on write-time validation) | `AssertionRepository.ts:220-235,249-263` |
-| 11 | P3 | `json_each` candidate serialization has no size guard for large namespaces | `candidates.ts:9`, `retrieve.ts:308,339` |
-| 12 | P3 | `isSqliteVecLoaded()` caches result permanently — no recovery if extension loaded later | `TragetiStore.ts:1832-1841` |
-| 13 | Sec | Schema extension `createSQL` executes arbitrary caller SQL without content validation | `extensions.ts:74` |
-| 14 | Sec | FTS5 tokenizer args and vec0 dimension interpolated into DDL (safe but not defense-in-depth) | `v001_baseline.ts:122`, `EmbeddingRepository.ts:22,43` |
+| #   | Sev | Finding                                                                                                            | Primary Location                                                               |
+| --- | --- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| 1   | P1  | `close()` rejects in-flight operations mid-execution                                                               | `TragetiStore.ts:1429,1601,618`                                                |
+| 2   | P1  | Duplicate caller IDs produce raw SQLite errors, not typed errors                                                   | `AssertionRepository.ts:48`, `EpisodeRepository.ts:43`, `LinkRepository.ts:49` |
+| 3   | P1  | `close()` leaves store in limbo if middleware `dispose()` throws                                                   | `TragetiStore.ts:1427-1439`                                                    |
+| 4   | P2  | `getPositionRange` scoped to active assertions distorts scorer recency                                             | `NamespaceRepository.ts:117-125`                                               |
+| 5   | P2  | `resolveQueryEmbedding` dimension mismatch surfaces as misleading "queryEmbedding" error                           | `TragetiStore.ts:1004,retrieve.ts:276-283`                                     |
+| 6   | P2  | `reindexNamespace` indexes all assertions; `getPendingIndexing` reports only active — inconsistent contract        | `reindex.ts:121`, `EmbeddingRepository.ts:74-83`                               |
+| 7   | P2  | `getMissingIndexing` throws on vectorless namespaces; `getPendingIndexing` returns `[]` — inconsistent degradation | `TragetiStore.ts:1088` vs `866-893`                                            |
+| 8   | P2  | Stale vec0 embeddings for superseded assertions are never cleaned                                                  | `AssertionRepository.ts:75-79`, `EmbeddingRepository.ts:49-53`                 |
+| 9   | P3  | `deleteNamespace` has redundant link-deletion queries                                                              | `TragetiStore.ts:1127-1136`                                                    |
+| 10  | P3  | `getSupersessionChain(s)` has no namespace constraint (relies on write-time validation)                            | `AssertionRepository.ts:220-235,249-263`                                       |
+| 11  | P3  | `json_each` candidate serialization has no size guard for large namespaces                                         | `candidates.ts:9`, `retrieve.ts:308,339`                                       |
+| 12  | P3  | `isSqliteVecLoaded()` caches result permanently — no recovery if extension loaded later                            | `TragetiStore.ts:1832-1841`                                                    |
+| 13  | Sec | Schema extension `createSQL` executes arbitrary caller SQL without content validation                              | `extensions.ts:74`                                                             |
+| 14  | Sec | FTS5 tokenizer args and vec0 dimension interpolated into DDL (safe but not defense-in-depth)                       | `v001_baseline.ts:122`, `EmbeddingRepository.ts:22,43`                         |
 
 ---
 
@@ -50,6 +50,7 @@ The three highest-impact findings are:
 `close()` sets `this.closing = true` (line 1429) before calling `waitForInFlightOperations()` (line 1430). The `requireNotClosed()` guard (line 1601) checks `this.closed || this.closing`. This means an already-in-flight operation (e.g., `indexAssertion`) that calls `requireNotClosed()` internally after an `await` boundary (e.g., after `provider.embed()` at line 618) will be rejected with `StoreClosedError` — even though `close()` is supposed to wait for it to complete.
 
 Concrete scenario:
+
 1. `indexAssertion()` is called → enters `trackOperation`, increments `inFlightOperations`
 2. `provider.embed()` yields (async)
 3. `close()` is called → sets `closing = true`, begins waiting for in-flight ops
@@ -74,7 +75,7 @@ private requireNotClosed(operation?: string): void {
 
 **Alternative A:** Remove the internal `requireNotClosed` calls from within async operation bodies (lines 618, 797, 906, etc.). These checks were presumably added as safety guards, but they create the contradictory behavior. **Trade-off:** removes a safety net against use-after-close for the in-flight operation's writes. **Mitigation:** the SQLite `Database` handle itself is only closed after `waitForInFlightOperations` resolves, so sync DB writes within the operation body will still succeed.
 
-**Alternative B:** Have `close()` set `closing = true` only *after* `waitForInFlightOperations()` resolves. **Trade-off:** new operations can still start while close is draining, creating a livelock risk. **Mitigation:** use a two-phase approach — first reject new operations, then wait for existing ones without rejecting their continuations.
+**Alternative B:** Have `close()` set `closing = true` only _after_ `waitForInFlightOperations()` resolves. **Trade-off:** new operations can still start while close is draining, creating a livelock risk. **Mitigation:** use a two-phase approach — first reject new operations, then wait for existing ones without rejecting their continuations.
 
 ---
 
@@ -85,7 +86,7 @@ private requireNotClosed(operation?: string): void {
 **Problem:**
 All IDs (assertion, episode, link, citation) are caller-provided with no uniqueness pre-check. The database enforces uniqueness via `PRIMARY KEY`, but a duplicate insert throws a raw `better-sqlite3` `SqliteError` with a constraint-violation message rather than a typed `ValidationError` or `TragetiError`. Callers performing programmatic error handling (e.g., retry logic, error routing) must catch and parse SQLite-specific errors that are not part of the public contract.
 
-Within `writeEpisodeBundle`, intra-bundle duplicates are validated (lines 383, 393, 404), but a duplicate against an *existing* database row is not caught — it surfaces as a raw constraint error.
+Within `writeEpisodeBundle`, intra-bundle duplicates are validated (lines 383, 393, 404), but a duplicate against an _existing_ database row is not caught — it surfaces as a raw constraint error.
 
 **Impact:** Breaks typed error handling. Error messages expose SQLite internals (constraint names, table names) which may leak schema information. Inconsistent with the library's otherwise comprehensive typed error model.
 
@@ -111,6 +112,7 @@ Apply the same pattern to episodes, links, and citations. For `writeEpisodeBundl
 **Location:** [TragetiStore.ts:1427-1439](src/store/TragetiStore.ts#L1427-L1439)
 
 **Problem:**
+
 ```typescript
 async close(): Promise<void> {
   if (this.closed) return;           // line 1428
@@ -128,6 +130,7 @@ async close(): Promise<void> {
 ```
 
 If any `middleware.dispose()` or `logger.flush()` throws, execution exits before `this.closed = true`. The store is now in a `closing = true` but `closed = false` state:
+
 - All new operations are rejected (`requireNotClosed` sees `closing`)
 - A subsequent `close()` call doesn't hit the early return (line 1428) because `closed` is false
 - It re-attempts disposal, which may throw again → infinite retry loop
@@ -168,7 +171,7 @@ async close(): Promise<void> {
 **Location:** [NamespaceRepository.ts:117-125](src/db/repositories/NamespaceRepository.ts#L117-L125)
 
 **Problem:**
-`getPositionRange` queries `MIN(valid_from)` and `MAX(valid_from)` from assertions where `valid_until IS NULL` — only *active* (non-superseded) assertions. This range is passed to scorers via `ScoringContext.namespacePositionRange`.
+`getPositionRange` queries `MIN(valid_from)` and `MAX(valid_from)` from assertions where `valid_until IS NULL` — only _active_ (non-superseded) assertions. This range is passed to scorers via `ScoringContext.namespacePositionRange`.
 
 `LinearScorer.namespaceRecency` normalizes candidate positions to [0, 1] using: `(candidate.position - min) / (max - min)`. If a namespace has heavy supersession activity, the active range may be much narrower than the full position history. Example:
 
@@ -206,7 +209,7 @@ In `resolveQueryEmbedding`, when the embedding provider returns a vector, its di
 
 > `queryEmbedding length X does not match namespace dimension Y`
 
-This implies the *caller* supplied a wrong-sized embedding, when in fact the *provider* returned one. The caller has no `queryEmbedding` in their input — they provided `queryText` and the provider derived the embedding.
+This implies the _caller_ supplied a wrong-sized embedding, when in fact the _provider_ returned one. The caller has no `queryEmbedding` in their input — they provided `queryText` and the provider derived the embedding.
 
 **Impact:** Debugging misdirection. The caller investigates their non-existent `queryEmbedding` input instead of the provider configuration.
 
@@ -216,8 +219,9 @@ Add a dimension check immediately after `provider.embed()` in `resolveQueryEmbed
 ```typescript
 if (vec && dim !== null && vec.length !== dim) {
   throw new EmbeddingProviderError(
-    provider.name, 0,
-    `query embedding dimension ${vec.length} does not match namespace dimension ${dim}`
+    provider.name,
+    0,
+    `query embedding dimension ${vec.length} does not match namespace dimension ${dim}`,
   );
 }
 ```
@@ -240,6 +244,7 @@ The reindex pipeline iterates `trageti_assertions WHERE namespace = ?` with no `
 
 **Proposed Resolution:**
 Filter reindex to active assertions only:
+
 ```sql
 WHERE namespace = ? AND valid_until IS NULL AND rowid > ? AND rowid <= ?
 ```
@@ -300,6 +305,7 @@ if (table) {
 ```
 
 Add an `EmbeddingRepository.delete(tableName, assertionId)` method:
+
 ```typescript
 delete(tableName: string, assertionId: string): void {
   this.db.prepare(`DELETE FROM ${quoteIdent(tableName)} WHERE assertion_id = ?`).run(assertionId);
@@ -318,6 +324,7 @@ delete(tableName: string, assertionId: string): void {
 
 **Problem:**
 Four separate `DELETE` statements target `trageti_links`:
+
 1. `DELETE FROM trageti_links WHERE namespace = ?` — deletes same-namespace links
 2. `DELETE FROM trageti_links WHERE from_id IN (SELECT id FROM trageti_assertions WHERE namespace = ?)` — deletes cross-namespace links by from_id
 3. `DELETE FROM trageti_links WHERE to_id IN (SELECT id FROM trageti_assertions WHERE namespace = ?)` — deletes cross-namespace links by to_id
@@ -369,6 +376,7 @@ Add `AND a.namespace = (SELECT namespace FROM trageti_assertions WHERE id = ?)` 
 
 **Problem:**
 `buildCandidateJson` serializes all candidate IDs into a JSON array string. For large namespaces (100K+ active assertions at a given temporal anchor), this produces a multi-megabyte string that must be:
+
 1. Allocated and serialized in JS
 2. Bound as a parameter to SQLite
 3. Parsed by `json_each()` inside SQLite for every query that uses it
@@ -436,6 +444,7 @@ private isSqliteVecLoaded(): boolean {
 
 **Problem:**
 `SchemaExtensionApplier.apply` executes `db.exec(tbl.createSQL)` directly. The only validation is that the table name doesn't start with `trageti_`. A `createSQL` value could contain:
+
 - `DROP TABLE` statements for library tables
 - `INSERT`/`UPDATE`/`DELETE` on library data
 - Multiple statements (SQLite's `exec` runs all statements in the string)
@@ -471,6 +480,7 @@ if (/\b(DROP|DELETE|INSERT|UPDATE|ALTER|ATTACH|DETACH|PRAGMA)\b/i.test(createSQL
 
 **Problem:**
 Three values are interpolated into DDL strings rather than passed as parameters:
+
 1. **FTS5 tokenizer config:** `tokenize='${tokenizeArg}'` — validated by `validateTokenizer()` against `SAFE_TOKENIZER_NAME` and `SAFE_ARG` regexes.
 2. **Vec0 dimension:** `embedding FLOAT[${dimension}]` — validated by `assertValidDimension()` as a positive integer.
 3. **Tokenizer in `rebuildFts`/`applyFtsTokenizer`:** same as (1).

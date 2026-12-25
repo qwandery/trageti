@@ -8,7 +8,8 @@ interface PragmaTableInfoRow {
   name: string;
 }
 
-const SIDE_EFFECTING_SQL = /\b(ALTER|ATTACH|CREATE|DELETE|DETACH|DROP|INSERT|PRAGMA|REINDEX|REPLACE|SELECT|UPDATE|VACUUM)\b/i;
+const SIDE_EFFECTING_SQL =
+  /\b(ALTER|ATTACH|CREATE|DELETE|DETACH|DROP|INSERT|PRAGMA|REINDEX|REPLACE|SELECT|UPDATE|VACUUM)\b/i;
 const UNSAFE_COLUMN_CONSTRAINTS = /\b(REFERENCES|PRIMARY\s+KEY|UNIQUE|GENERATED|AS)\b/i;
 const SAFE_COLUMN_DEFINITION =
   /^(?:[A-Za-z][A-Za-z0-9_]*(?:\s*\(\s*\d+(?:\s*,\s*\d+)?\s*\))?)(?:\s+(?:NOT\s+NULL|NULL|COLLATE\s+[A-Za-z_][A-Za-z0-9_]*|DEFAULT\s+(?:NULL|CURRENT_TIME|CURRENT_DATE|CURRENT_TIMESTAMP|[-+]?\d+(?:\.\d+)?|'[^']*'|"[^"]*")|CHECK\s*\([^;]*\)))*$/i;
@@ -131,7 +132,8 @@ export class SchemaExtensionApplier {
       return `${label}: definition contains control characters`;
     }
     if (definition.includes(';')) return `${label}: definition must be a single column definition`;
-    if (definition.includes('--') || /\/\*/.test(definition)) return `${label}: definition must not contain SQL comments`;
+    if (definition.includes('--') || /\/\*/.test(definition))
+      return `${label}: definition must not contain SQL comments`;
     if (SIDE_EFFECTING_SQL.test(definition)) return `${label}: definition contains unsupported SQL keywords`;
     if (UNSAFE_COLUMN_CONSTRAINTS.test(definition)) return `${label}: definition contains unsupported constraints`;
     if (!SAFE_COLUMN_DEFINITION.test(definition)) {
@@ -143,11 +145,14 @@ export class SchemaExtensionApplier {
   private validateCreateTableSql(tableName: string, createSQL: string): void {
     const trimmed = createSQL.trim().replace(/;+\s*$/, '');
     if (trimmed.includes(';')) {
-      throw new SchemaExtensionError([`Table "${tableName}": createSQL must contain exactly one CREATE TABLE statement`]);
+      throw new SchemaExtensionError([
+        `Table "${tableName}": createSQL must contain exactly one CREATE TABLE statement`,
+      ]);
     }
-    const match = /^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:"([^"]+)"|`([^`]+)`|\[([^\]]+)\]|([A-Za-z_][A-Za-z0-9_]*))/i.exec(
-      trimmed,
-    );
+    const match =
+      /^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:"([^"]+)"|`([^`]+)`|\[([^\]]+)\]|([A-Za-z_][A-Za-z0-9_]*))/i.exec(
+        trimmed,
+      );
     const declared = match?.[1] ?? match?.[2] ?? match?.[3] ?? match?.[4] ?? null;
     if (!declared || declared.toLowerCase() !== tableName.toLowerCase()) {
       throw new SchemaExtensionError([

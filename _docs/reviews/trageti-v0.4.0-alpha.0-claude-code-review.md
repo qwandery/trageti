@@ -20,28 +20,28 @@ them into a unified assessment, and marks each finding's verification status.
 
 ## Summary Table
 
-| # | Priority | Finding | Source | Verified |
-|---|----------|---------|--------|----------|
-| 1 | P1 | Middleware desynchronizes query text and query embedding | Codex | YES |
-| 2 | P1 | `writeEpisodeBundle()` bypasses configured assertion validators | Codex | YES |
-| 3 | P1 | Supersession close updates are unconditional; duplicate `supersedesId` in bundle corrupts chains | Codex | YES |
-| 4 | P1 | Staging-swap reindex loses embeddings written during the reindex window | Codex | YES |
-| 5 | P1 | `getMissingIndexing` can return assertion content from another namespace | Codex | YES |
-| 6 | P1 | SQL injection via `trustedCustomTokenizer` FTS5 DDL interpolation | Claude Code | YES |
-| 7 | P2 | Vector-ready routing gap: provider called and embedding silently discarded when vec0 table absent | Codex + Claude Code | YES |
-| 8 | P2 | `assembleContext` `coverage.positionRange` computed from full retrieval set, not rendered subset | Claude Code | YES |
-| 9 | P2 | N+1 query pattern in `getConnected` graph traversal | Claude Code | YES |
-| 10 | P2 | Neither default scorer uses temporal anchor for scoring — temporally blind ranking | Claude Code | YES |
-| 11 | P2 | `LinearScorer.score()` vs `scoreBatch()` use different BM25 normalization | Claude Code | YES |
-| 12 | P2 | Unbounded recursion in supersession chain CTEs | Claude Code | YES |
-| 13 | P2 | `setDefaultLogger` is a global side effect — multi-store corruption | Claude Code | YES |
-| 14 | P2 | `getTemporalSnapshot` filters `entityTypes`/`assertionTypes` in JS after full fetch | Claude Code | YES |
-| 15 | P2 | `assembleContext` doesn't propagate `entityTypes`, `assertionTypes`, `minConfidence`, `temporalWindow` to retrieval | Claude Code | YES |
-| 16 | P3 | Pragma key/value injection in `prepareDatabase` | Claude Code | YES |
-| 17 | P3 | `writeEpisodeBundle` silently allows cross-namespace link targets (no warning unlike `writeLink`) | Claude Code | YES |
-| 18 | P3 | `embeddingTableCache` maintained but never read — dead code | Claude Code | YES |
-| 19 | P3 | `isSqliteVecLoaded()` executes SQL query on every call, not cached | Claude Code | YES |
-| 20 | P3 | `deleteNamespace` link query uses four OR'd correlated subqueries | Claude Code | YES |
+| #   | Priority | Finding                                                                                                             | Source              | Verified |
+| --- | -------- | ------------------------------------------------------------------------------------------------------------------- | ------------------- | -------- |
+| 1   | P1       | Middleware desynchronizes query text and query embedding                                                            | Codex               | YES      |
+| 2   | P1       | `writeEpisodeBundle()` bypasses configured assertion validators                                                     | Codex               | YES      |
+| 3   | P1       | Supersession close updates are unconditional; duplicate `supersedesId` in bundle corrupts chains                    | Codex               | YES      |
+| 4   | P1       | Staging-swap reindex loses embeddings written during the reindex window                                             | Codex               | YES      |
+| 5   | P1       | `getMissingIndexing` can return assertion content from another namespace                                            | Codex               | YES      |
+| 6   | P1       | SQL injection via `trustedCustomTokenizer` FTS5 DDL interpolation                                                   | Claude Code         | YES      |
+| 7   | P2       | Vector-ready routing gap: provider called and embedding silently discarded when vec0 table absent                   | Codex + Claude Code | YES      |
+| 8   | P2       | `assembleContext` `coverage.positionRange` computed from full retrieval set, not rendered subset                    | Claude Code         | YES      |
+| 9   | P2       | N+1 query pattern in `getConnected` graph traversal                                                                 | Claude Code         | YES      |
+| 10  | P2       | Neither default scorer uses temporal anchor for scoring — temporally blind ranking                                  | Claude Code         | YES      |
+| 11  | P2       | `LinearScorer.score()` vs `scoreBatch()` use different BM25 normalization                                           | Claude Code         | YES      |
+| 12  | P2       | Unbounded recursion in supersession chain CTEs                                                                      | Claude Code         | YES      |
+| 13  | P2       | `setDefaultLogger` is a global side effect — multi-store corruption                                                 | Claude Code         | YES      |
+| 14  | P2       | `getTemporalSnapshot` filters `entityTypes`/`assertionTypes` in JS after full fetch                                 | Claude Code         | YES      |
+| 15  | P2       | `assembleContext` doesn't propagate `entityTypes`, `assertionTypes`, `minConfidence`, `temporalWindow` to retrieval | Claude Code         | YES      |
+| 16  | P3       | Pragma key/value injection in `prepareDatabase`                                                                     | Claude Code         | YES      |
+| 17  | P3       | `writeEpisodeBundle` silently allows cross-namespace link targets (no warning unlike `writeLink`)                   | Claude Code         | YES      |
+| 18  | P3       | `embeddingTableCache` maintained but never read — dead code                                                         | Claude Code         | YES      |
+| 19  | P3       | `isSqliteVecLoaded()` executes SQL query on every call, not cached                                                  | Claude Code         | YES      |
+| 20  | P3       | `deleteNamespace` link query uses four OR'd correlated subqueries                                                   | Claude Code         | YES      |
 
 ---
 
@@ -54,6 +54,7 @@ them into a unified assessment, and marks each finding's verification status.
 **Location:** [TragetiStore.ts:909](src/store/TragetiStore.ts#L909), [middleware.ts:20](src/pipeline/middleware.ts#L20), [retrieve.ts:155-157](src/pipeline/retrieve.ts#L155-L157)
 
 **Trace:**
+
 1. `TragetiStore.retrieve()` calls `resolveQueryEmbedding(query)` at line 909 — the embedding is derived from `query.queryText`.
 2. The routed query (now carrying `queryEmbedding`) is passed to the pipeline `retrieve()`.
 3. Inside the pipeline, `applyMiddleware()` runs `before()` hooks which can modify the query — including `queryText`, `namespace`, or `retrievalStrategy`.
@@ -65,7 +66,7 @@ them into a unified assessment, and marks each finding's verification status.
 
 **Recommended: Move `before()` hooks into `TragetiStore.retrieve()`, before Step 0.**
 
-In `TragetiStore.retrieve()`, apply global+call middleware `before()` hooks to the raw query *first*, then pass the post-middleware query to `resolveQueryEmbedding()`. The pipeline `retrieve()` function would skip `before()` and only apply `after()` hooks around `retrieveCore()`.
+In `TragetiStore.retrieve()`, apply global+call middleware `before()` hooks to the raw query _first_, then pass the post-middleware query to `resolveQueryEmbedding()`. The pipeline `retrieve()` function would skip `before()` and only apply `after()` hooks around `retrieveCore()`.
 
 ```
 retrieve(query):
@@ -76,11 +77,13 @@ retrieve(query):
 ```
 
 **Changes required:**
+
 - `TragetiStore.retrieve()`: run `before()` before `resolveQueryEmbedding()`.
 - `applyMiddleware()` in `middleware.ts`: split into `applyBeforeHooks(mw, query)` and `applyAfterHooks(mw, results, query)`, or add a flag to skip `before()` when called from the pipeline.
 - `retrieve()` in `retrieve.ts`: only apply `after()` hooks (since `before()` already ran).
 
 **Trade-offs:**
+
 - (+) Clean fix: embedding always matches the text that middleware settled on.
 - (+) No middleware API change — `before()` and `after()` signatures stay the same.
 - (-) Middleware `before()` now runs in `TragetiStore` (facade layer) rather than the pipeline. If middleware expects access to pipeline-internal state this could matter — but `before()` only receives a `RetrievalQuery`, so there is no coupling today.
@@ -114,12 +117,14 @@ Document that `before()` hooks must not modify `queryText` or `queryEmbedding` �
 **Location:** [TragetiStore.ts:385-389](src/store/TragetiStore.ts#L385-L389) (bundle path), [TragetiStore.ts:452-458](src/store/TragetiStore.ts#L452-L458) (writeAssertion path)
 
 **Evidence:** `writeAssertion()` runs the validator loop at lines 453-458:
+
 ```ts
 for (const validator of this.options.validators) {
   const result = validator.validate(assertion);
   if (!result.valid) errors.push(...result.errors);
 }
 ```
+
 `writeEpisodeBundle()` calls `enforceStructuralInvariants()` and `enforceCitationExcerptPolicy()` but **never** invokes `this.options.validators`. Searched the bundle method exhaustively — no validator call exists.
 
 **Impact:** Any domain constraints, content policy, assertion-type restrictions, or custom validation rules enforced via the `validators` array are silently bypassed by using the bundle write API. This is a security and data-integrity bypass.
@@ -135,7 +140,7 @@ In the existing `for (const assertion of assertions)` loop (lines 372-389), add 
 for (const validator of this.options.validators) {
   const result = validator.validate(assertion);
   if (!result.valid) {
-    errors.push(...result.errors.map(e => `assertion "${assertion.id}": ${e}`));
+    errors.push(...result.errors.map((e) => `assertion "${assertion.id}": ${e}`));
   }
 }
 ```
@@ -143,6 +148,7 @@ for (const validator of this.options.validators) {
 Key detail: prefix each error with the assertion ID so the caller can identify which assertion in the bundle failed. This parallels how existing bundle errors (lines 374-378) identify the offending assertion.
 
 **Trade-offs:**
+
 - (+) Straightforward: reuses the exact same validator interface.
 - (+) Errors are collected into the same `errors[]` array and thrown as a single `ValidationError` at line 413, so one failing assertion doesn't prevent the caller from seeing all validation errors.
 - (+) No API change; no new types.
@@ -166,16 +172,19 @@ Either approach is fine; the important thing is that validators run. The recomme
 **Location:** [AssertionRepository.ts:70-71](src/db/repositories/AssertionRepository.ts#L70-L71), [TragetiStore.ts:418-422](src/store/TragetiStore.ts#L418-L422)
 
 **Evidence:** The repository method is:
+
 ```ts
 supersedeAssertion(assertionId: string, validUntil: number): void {
   this.db.prepare('UPDATE trageti_assertions SET valid_until = ? WHERE id = ?').run(validUntil, assertionId);
 }
 ```
+
 This unconditionally overwrites `valid_until`. There is no `WHERE valid_until IS NULL` guard and no check for `.changes`.
 
 **Bundle scenario verified:** In `writeEpisodeBundle()`, the pre-validation loop at lines 372-390 reads each predecessor via `enforceStructuralInvariants()`. The predecessor checks (lines 1518-1538) pass if the predecessor is open. But there is **no check for duplicate `supersedesId` values** across assertions in the same bundle. Grepped the entire codebase — no such check exists.
 
 If bundle assertions A1 (`supersedesId: "pred", validFrom: 10`) and A2 (`supersedesId: "pred", validFrom: 20`) both pass pre-validation (predecessor is open at validation time), then in the transaction:
+
 - A1's insert closes pred with `valid_until = 10`
 - A2's insert overwrites pred to `valid_until = 20`
 
@@ -204,8 +213,9 @@ supersedeAssertion(assertionId: string, validUntil: number): void {
 ```
 
 **Trade-offs:**
+
 - (+) Makes it structurally impossible to silently overwrite a `valid_until`. The bad state cannot exist.
-- (+) The existing `enforceStructuralInvariants` check (line 1532) catches *already-closed* predecessors in the validation phase, but this is a belt-and-suspenders guard for the transactional phase where race conditions or bundle ordering could bypass the pre-check.
+- (+) The existing `enforceStructuralInvariants` check (line 1532) catches _already-closed_ predecessors in the validation phase, but this is a belt-and-suspenders guard for the transactional phase where race conditions or bundle ordering could bypass the pre-check.
 - (-) The `AND valid_until IS NULL` guard means the existing validation check at line 1532 (`if (pred.validUntil !== null && pred.validUntil !== assertion.validFrom)`) becomes partially redundant. Keep both: the validation gives a descriptive user-facing error; the guard makes the database-level operation safe.
 - (-) If a future use case legitimately needs to re-close (e.g., adjusting a close position), this guard would need an explicit override. That seems correct — re-closing should be intentional, not accidental.
 
@@ -221,7 +231,7 @@ for (const assertion of assertions) {
     if (claimedPredecessors.has(assertion.supersedesId)) {
       errors.push(
         `assertion "${assertion.id}" supersedesId "${assertion.supersedesId}" ` +
-        `is already claimed by another assertion in this bundle`,
+          `is already claimed by another assertion in this bundle`,
       );
     }
     claimedPredecessors.add(assertion.supersedesId);
@@ -230,6 +240,7 @@ for (const assertion of assertions) {
 ```
 
 **Trade-offs:**
+
 - (+) Catches the problem before the transaction, with a clear user-facing error.
 - (+) No performance cost — it's a Set lookup per assertion.
 - (-) None. This check has no legitimate reason to be absent.
@@ -245,6 +256,7 @@ Both parts should be implemented together. Part A protects against any path (inc
 **Location:** [reindex.ts:110-130](src/pipeline/reindex.ts#L110-L130) (rowid snapshot), [reindex.ts:250-255](src/pipeline/reindex.ts#L250-L255) (swap + drop)
 
 **Trace:**
+
 1. Reindex snapshots `MAX(rowid)` at line 113 and iterates rows up to that point.
 2. Meanwhile, `indexAssertion()` and `indexBatch()` resolve the table name via `ensureVectorReady()`, which calls `namespaceRepo.getEmbeddingTable()` — this returns the **old** (live) table because the swap hasn't happened yet.
 3. New embeddings are inserted into the **old** table.
@@ -259,7 +271,7 @@ The `reindexLocks` set (line 196) only prevents concurrent reindex calls. `index
 
 **Recommended: Catch-up pass before swap.**
 
-After the main iteration loop completes, perform a "catch-up" pass that copies any embeddings inserted into the *old* table during the reindex window into the *staging* table before the swap:
+After the main iteration loop completes, perform a "catch-up" pass that copies any embeddings inserted into the _old_ table during the reindex window into the _staging_ table before the swap:
 
 ```ts
 // After the main loop, before the swap:
@@ -281,14 +293,16 @@ if (oldTable && oldTable !== targetTable) {
 ```
 
 **Trade-offs:**
+
 - (+) No locking required. The catch-up is a read from the old table and a write to the staging table — both are safe operations under WAL mode.
 - (+) Handles both new assertions written during reindex AND embeddings re-indexed for existing assertions.
-- (-) There is a small race window between the catch-up read and the swap+drop: an embedding could be written to the old table *after* the catch-up but *before* the drop. This window is much smaller than the full reindex window (milliseconds vs. seconds/minutes), but it's not zero.
+- (-) There is a small race window between the catch-up read and the swap+drop: an embedding could be written to the old table _after_ the catch-up but _before_ the drop. This window is much smaller than the full reindex window (milliseconds vs. seconds/minutes), but it's not zero.
 - (-) If the reindex changed dimensions (`newDimension`), the catch-up would copy old-dimension vectors. Must skip catch-up when `newDimension !== oldDimension` — those assertions need re-embedding with the new provider anyway.
 
 **Alternative A: Namespace-level indexing lock.**
 
 Add a `reindexIndexingLocks` set (or extend `reindexLocks`). When a reindex is active for namespace N, `indexAssertion()` and `indexBatch()` for namespace N either:
+
 - (a) Block until reindex completes (requires async coordination since better-sqlite3 is sync), or
 - (b) Write to a deferred queue that the reindex catch-up drains, or
 - (c) Throw/skip with a warning.
@@ -302,6 +316,7 @@ if (this.reindexLocks.has(namespace)) {
 ```
 
 **Trade-offs:**
+
 - (+) Eliminates the race entirely — no concurrent writes to the old table.
 - (+) Simple to implement if "skip" is acceptable.
 - (-) "Skip" means embeddings for assertions written during reindex are deferred until the reindex processes them (they'll be in the staging table if their rowid ≤ maxRowid, or missing if rowid > maxRowid). This requires the catch-up pass anyway to be complete.
@@ -324,6 +339,7 @@ embeddingRepo.dropTable(oldTable);
 ```
 
 **Trade-offs:**
+
 - (+) Catches everything — any embedding in the old table that's missing from staging is transferred.
 - (+) No timing races since it runs after the swap, within the same synchronous flow.
 - (-) Transfers ALL missing embeddings, including those intentionally excluded by the reindex (e.g., if `newDimension` changed, old-dimension vectors would be transferred — wrong dimension). This makes it unsuitable for dimension-change reindex.
@@ -340,17 +356,20 @@ embeddingRepo.dropTable(oldTable);
 **Location:** [TragetiStore.ts:1078-1090](src/store/TragetiStore.ts#L1078-L1090), [EmbeddingRepository.ts:111-119](src/db/repositories/EmbeddingRepository.ts#L111-L119)
 
 **Trace:**
+
 1. `getMissingIndexingByIds()` checks input IDs against the specified namespace's vec0 table — no namespace filter on the assertion side.
 2. An ID from namespace B that happens to be absent from namespace A's vec0 table is returned as "missing."
 3. `assertionRepo.getByIds()` fetches by ID globally (no namespace filter).
 4. The content of an assertion from namespace B is returned to the caller who asked about namespace A.
 
 **Verified:** `getMissingIndexingByIds` SQL is:
+
 ```sql
 SELECT value AS id FROM json_each(?)
 LEFT JOIN "embedding_table" e ON value = e.assertion_id
 WHERE e.assertion_id IS NULL
 ```
+
 No `JOIN trageti_assertions` or `WHERE namespace = ?` clause.
 
 **Impact:** Namespace boundary violation — callers can extract assertion content from namespaces they should not have access to. In multi-tenant scenarios this is a data leak.
@@ -363,13 +382,15 @@ In `TragetiStore.getMissingIndexing()` (line 1085), filter the hydrated assertio
 
 ```ts
 const assertionsById = new Map(
-  this.assertionRepo.getByIds(missingIds)
-    .filter(a => a.namespace === namespace)  // ← namespace guard
-    .map((assertion) => [assertion.id, assertion])
+  this.assertionRepo
+    .getByIds(missingIds)
+    .filter((a) => a.namespace === namespace) // ← namespace guard
+    .map((assertion) => [assertion.id, assertion]),
 );
 ```
 
 **Trade-offs:**
+
 - (+) One-line fix. No SQL change, no repository signature change.
 - (+) Guards the public boundary — no cross-namespace content is ever returned.
 - (-) The `getMissingIndexingByIds` SQL still returns IDs from other namespaces as "missing." This is semantically wrong (they aren't "missing from namespace A" — they don't belong to namespace A). The returned `missingIds` list is slightly inflated, but since we filter after hydration, no content leaks.
@@ -394,6 +415,7 @@ getMissingIndexingByIds(tableName: string, namespace: string, assertionIds: read
 ```
 
 **Trade-offs:**
+
 - (+) Semantically correct at the SQL level — only returns IDs that actually belong to the namespace AND are missing from the index.
 - (+) Filters at the database, avoiding unnecessary hydration of cross-namespace rows.
 - (-) Changes the repository method signature (adds `namespace` parameter). Requires updating all call sites.
@@ -410,6 +432,7 @@ getMissingIndexingByIds(tableName: string, namespace: string, assertionIds: read
 **Location:** [TragetiStore.ts:1280-1287](src/store/TragetiStore.ts#L1280-L1287) (`rebuildFts`), [TragetiStore.ts:1757-1764](src/store/TragetiStore.ts#L1757-L1764) (`applyFtsTokenizer`)
 
 **Evidence:** Both methods build DDL as:
+
 ```ts
 const tokenizeArg = [tokenizer.tokenizer, ...(tokenizer.tokenizerArgs ?? [])].join(' ');
 // ...
@@ -445,7 +468,7 @@ export function validateTokenizer(config: FTS5TokenizerConfig, context: Tokenize
         };
         reject(
           `FTS5 tokenizer argument "${arg}" contains characters that are not safe to embed in DDL. ` +
-          `Only alphanumerics, underscores, equals, and hyphens are allowed.`,
+            `Only alphanumerics, underscores, equals, and hyphens are allowed.`,
           { tokenizer: config.tokenizer, arg },
         );
       }
@@ -457,6 +480,7 @@ export function validateTokenizer(config: FTS5TokenizerConfig, context: Tokenize
 ```
 
 **Trade-offs:**
+
 - (+) Closes the injection vector completely. `SAFE_ARG` (`/^[A-Za-z0-9_=-]+$/`) allows all legitimate FTS5 tokenizer arguments (e.g., `remove_diacritics=1`, `separators=_`).
 - (+) Does not break any existing user who passes safe arguments.
 - (+) The `trustedCustomTokenizer` flag retains its purpose: "I'm using a custom tokenizer name that isn't on the built-in list."
@@ -468,11 +492,12 @@ Instead of validation, escape the tokenizer string before interpolation:
 
 ```ts
 const tokenizeArg = [tokenizer.tokenizer, ...(tokenizer.tokenizerArgs ?? [])]
-  .map(s => s.replace(/'/g, "''"))
+  .map((s) => s.replace(/'/g, "''"))
   .join(' ');
 ```
 
 **Trade-offs:**
+
 - (+) Handles arbitrary input without rejecting anything.
 - (-) FTS5's `tokenize=` clause has its own parsing rules. Escaping single quotes may not be sufficient — the tokenizer name and args are space-delimited within the `tokenize='...'` string, so other metacharacters could still cause issues.
 - (-) Defense-in-depth is weaker: we're trying to make dangerous input safe rather than rejecting it.
@@ -520,6 +545,7 @@ if (table && !this.embeddingRepo.tableExists(table)) {
 ```
 
 **Trade-offs:**
+
 - (+) The provider is never called when there's nothing to search against. No wasted cost or latency.
 - (+) The skip reason appears in `result.meta.warnings` via the existing `skipReason` plumbing (lines 927-932).
 - (+) Consistent with the other degrade paths (NO_PROVIDER, NO_SQLITE_VEC, NAMESPACE_VECTORLESS).
@@ -541,6 +567,7 @@ if (!embeddingTable) {
 ```
 
 **Trade-offs:**
+
 - (+) No change to `resolveQueryEmbedding` flow.
 - (-) The provider is still called unnecessarily — this only fixes the observability, not the waste.
 
@@ -555,7 +582,7 @@ if (!embeddingTable) {
 **Location:** [assemble.ts:51-53](src/pipeline/assemble.ts#L51-L53)
 
 ```ts
-const positions = assertions.map((a) => a.validFrom);  // ← full retrieval results (up to 100)
+const positions = assertions.map((a) => a.validFrom); // ← full retrieval results (up to 100)
 const from = positions.length > 0 ? Math.min(...positions) : options.temporalAnchor;
 ```
 
@@ -573,9 +600,9 @@ Change line 51:
 const positions = renderedAssertions.map((a) => a.validFrom);
 ```
 
-No alternatives needed — this is a clear one-line bug fix. The `coverage` object should describe what's *in the assembled context*, which is `renderedAssertions`.
+No alternatives needed — this is a clear one-line bug fix. The `coverage` object should describe what's _in the assembled context_, which is `renderedAssertions`.
 
-**Trade-off consideration:** If a caller was relying on `positionRange` to know the *available* temporal range (not just the rendered one), this changes behavior. However, `coverage.totalAssertions` already reports the full retrieval count for that purpose, and the field name `positionRange` clearly implies "range of what's included."
+**Trade-off consideration:** If a caller was relying on `positionRange` to know the _available_ temporal range (not just the rendered one), this changes behavior. However, `coverage.totalAssertions` already reports the full retrieval count for that purpose, and the field name `positionRange` clearly implies "range of what's included."
 
 ---
 
@@ -611,11 +638,11 @@ Note: `getByIds` returns only assertions that exist, so the `.filter` for null i
 
 **Location:** [RRFScorer.ts:46](src/defaults/scoring/RRFScorer.ts#L46) (`_context` unused), [LinearScorer.ts:24-27](src/defaults/scoring/LinearScorer.ts#L24-L27)
 
-**RRFScorer:** The `_context: ScoringContext` parameter (which carries `temporalAnchor` and `namespacePositionRange`) is entirely ignored. The recency signal ranks candidates by their `position` relative to *each other* only. A candidate at position 100 gets the same recency contribution whether the temporal anchor is 101 or 10,000.
+**RRFScorer:** The `_context: ScoringContext` parameter (which carries `temporalAnchor` and `namespacePositionRange`) is entirely ignored. The recency signal ranks candidates by their `position` relative to _each other_ only. A candidate at position 100 gets the same recency contribution whether the temporal anchor is 101 or 10,000.
 
 **LinearScorer:** The `recency()` function normalizes position within the namespace range: `(candidate.position - min) / (max - min)`. This measures "how far through the namespace timeline" — not "how close to the query's temporal anchor." A candidate at position 50 in namespace [0, 100] gets recency 0.5 regardless of the temporal anchor.
 
-**Impact:** For a library whose core differentiator is temporal-aware retrieval, neither default scorer uses temporal proximity as a scoring signal. The temporal anchor is used for *filtering* (Step 1) but never for *ranking*. Callers who expect "assertions near my query time rank higher" will get surprising results.
+**Impact:** For a library whose core differentiator is temporal-aware retrieval, neither default scorer uses temporal proximity as a scoring signal. The temporal anchor is used for _filtering_ (Step 1) but never for _ranking_. Callers who expect "assertions near my query time rank higher" will get surprising results.
 
 #### Proposal
 
@@ -646,6 +673,7 @@ const recencyRanks = this.includeRecency
 ```
 
 **Trade-offs:**
+
 - (+) "Recency" now means "temporal proximity to the query" — the most intuitive interpretation for a temporal RAG system.
 - (+) Uses the `ScoringContext` that's already being passed but ignored.
 - (-) **Breaking change** for anyone relying on the current scoring behavior. Candidates that are temporally close to the anchor but far from the "end" of the namespace would score differently.
@@ -660,7 +688,7 @@ Keep the existing `recency` as-is (namespace-relative position) and add a new `t
 interface LinearScorerWeights {
   semantic: number;
   keyword: number;
-  recency: number;          // existing: namespace-relative position
+  recency: number; // existing: namespace-relative position
   temporalProximity: number; // new: distance from anchor
 }
 const DEFAULT_WEIGHTS = {
@@ -672,6 +700,7 @@ const DEFAULT_WEIGHTS = {
 ```
 
 **Trade-offs:**
+
 - (+) Non-breaking — existing weight configs continue to work (new weight defaults to a value, existing weights can be re-tuned).
 - (+) Callers can set `temporalProximity: 0` to opt out.
 - (-) Adds a fourth dimension to scoring, increasing complexity.
@@ -682,6 +711,7 @@ const DEFAULT_WEIGHTS = {
 Document that "recency" means "position in namespace timeline" and that temporal proximity to the anchor is achieved through temporal window filtering (Step 1), not scoring. Add a cookbook example showing how to write a custom scorer with anchor-relative proximity.
 
 **Trade-offs:**
+
 - (+) No code change; no risk.
 - (-) The library's value proposition is temporal-aware retrieval. Having no temporal proximity scoring in either default scorer undermines this.
 
@@ -704,7 +734,7 @@ These produce different scores for the same inputs. The retrieval pipeline uses 
 
 **Option A (Recommended): Keep both normalizations, document the difference.**
 
-The per-item sigmoid in `score()` is actually the *correct* normalization for a single candidate — you can't do cross-candidate min-max normalization with only one candidate. The issue is that the two methods claim to be the same scorer but produce different values.
+The per-item sigmoid in `score()` is actually the _correct_ normalization for a single candidate — you can't do cross-candidate min-max normalization with only one candidate. The issue is that the two methods claim to be the same scorer but produce different values.
 
 Add JSDoc to `score()` clarifying it uses per-item normalization and will not match `scoreBatch()` rankings:
 
@@ -720,6 +750,7 @@ score(candidate: ScoredCandidate, context: ScoringContext): number { ... }
 ```
 
 **Trade-offs:**
+
 - (+) No behavioral change.
 - (-) The API surface has a "gotcha" that documentation mitigates but doesn't eliminate.
 
@@ -731,6 +762,7 @@ score(candidate: ScoredCandidate, context: ScoringContext): number { ... }
 ```
 
 **Trade-offs:**
+
 - (+) Pushes users toward the method that matches the pipeline.
 - (-) `scoreBatch([x], context)` with one element always produces `keyword = 1` (since `minRaw === maxRaw`, `range = 0`, default is 1). This is useless for single-item scoring.
 
@@ -743,6 +775,7 @@ score(candidate: ScoredCandidate, context: ScoringContext): number {
 ```
 
 **Trade-offs:**
+
 - (+) Single source of truth.
 - (-) As noted above, `scoreBatch` with one element produces degenerate BM25 normalization. The single-item sigmoid is actually more useful for standalone use.
 
@@ -757,6 +790,7 @@ score(candidate: ScoredCandidate, context: ScoringContext): number {
 **Location:** [AssertionRepository.ts:158-192](src/db/repositories/AssertionRepository.ts#L158-L192) (`getEntityTrajectory`), [lines 200-218](src/db/repositories/AssertionRepository.ts#L200-L218) (`getSupersessionChain`), [lines 224-253](src/db/repositories/AssertionRepository.ts#L224-L253) (`getSupersessionChains`)
 
 All three recursive CTEs have no depth guard. The write-time validation (`new.validFrom > predecessor.validFrom`) prevents circular chains under normal usage, but:
+
 - Direct database manipulation can create cycles.
 - Corrupt imports or migrations from older schemas could introduce them.
 - SQLite's default recursion limit (1000 rows) would eventually stop execution, but the resulting error is an opaque SQLite error, not a library-typed `TragetiError`.
@@ -768,12 +802,14 @@ All three recursive CTEs have no depth guard. The write-time validation (`new.va
 Add `AND c.depth < ?` (bound to a constant, e.g., `1000`) to the recursive term of each CTE:
 
 For `getSupersessionChain` (line 206):
+
 ```sql
 WHERE a.supersedes_id IS NOT NULL
   AND c.depth < ?   -- ← add this
 ```
 
 For `getEntityTrajectory` (line 175):
+
 ```sql
 WHERE a.supersedes_id IS NOT NULL
   AND a.namespace = ? AND a.entity_id IS NOT NULL AND a.entity_id = ?
@@ -781,24 +817,28 @@ WHERE a.supersedes_id IS NOT NULL
 ```
 
 For `getSupersessionChains` (line 234):
+
 ```sql
 WHERE a.supersedes_id IS NOT NULL
   AND c.depth < ?   -- ← add this
 ```
 
 Define a constant:
+
 ```ts
 const MAX_SUPERSESSION_DEPTH = 1000;
 ```
 
 Additionally, if the result reaches the depth limit, log a warning:
+
 ```ts
-if (rows.some(r => r._depth >= MAX_SUPERSESSION_DEPTH - 1)) {
+if (rows.some((r) => r._depth >= MAX_SUPERSESSION_DEPTH - 1)) {
   // Log TRGT_SUPERSESSION_DEPTH_LIMIT_REACHED
 }
 ```
 
 **Trade-offs:**
+
 - (+) The failure mode becomes a controlled, logged warning instead of an opaque SQLite error.
 - (+) Prevents runaway queries from consuming unbounded resources.
 - (+) `1000` is generous — real supersession chains should be in the tens, not hundreds.
@@ -833,6 +873,7 @@ The audit note at [logger.ts:88-101](src/internal/logger.ts#L88-L101) already ac
 5. Deprecate `setDefaultLogger` and `getDefaultLogger` with a warning.
 
 **Trade-offs:**
+
 - (+) Eliminates the global state entirely.
 - (+) Multi-store scenarios work correctly.
 - (-) Standalone construction of `DefaultAssertionValidator` without a logger falls back to `ConsoleLogger` — which is fine, it's the same behavior as the current default.
@@ -850,6 +891,7 @@ export function setDefaultLogger(logger: Logger): void {
 ```
 
 **Trade-offs:**
+
 - (+) Multi-store doesn't overwrite — the first logger sticks.
 - (-) Surprises callers who create a "real" store after a test store — the test store's logger wins.
 - (-) Doesn't solve the fundamental problem of global state.
@@ -906,6 +948,7 @@ let results = assertionRepo.query(options.namespace, {
 ```
 
 **Trade-offs:**
+
 - (+) Filtering happens at the database level — dramatically better for large namespaces.
 - (+) `entity_type` and `type` columns are indexed (via the baseline migration), so `IN (...)` is efficient.
 - (+) Backward compatible — the existing singular `entityType` and `type` options still work.
@@ -918,6 +961,7 @@ AND entity_type IN (SELECT value FROM json_each(?))
 ```
 
 **Trade-offs:**
+
 - (+) Single parameter regardless of array size.
 - (-) `json_each` may not use the index as effectively as `IN (...)` for small arrays. For the typical case (1-5 entity types), `IN (...)` with direct parameters is simpler and more plan-friendly.
 
@@ -969,6 +1013,7 @@ if (options.temporalWindow !== undefined) query.temporalWindow = options.tempora
 ```
 
 **Trade-offs:**
+
 - (+) The high-level API gains the same filtering power as the retrieval API.
 - (+) Purely additive — all new fields are optional.
 - (+) No middleware workaround needed for common filtering patterns.
@@ -1004,6 +1049,7 @@ for (const [key, value] of Object.entries(options.pragmas ?? {})) {
 ```
 
 **Trade-offs:**
+
 - (+) Closes the defense-in-depth gap.
 - (+) All legitimate SQLite pragma names match `[a-z_]+`.
 - (-) Pragma values can still be arbitrary strings. Full value sanitization is harder since pragma values can be strings, numbers, or identifiers depending on the pragma. However, `better-sqlite3`'s `db.pragma()` handles the SQL execution, limiting the blast radius.
@@ -1048,6 +1094,7 @@ for (const [endpoint, label] of [
 ```
 
 **Trade-offs:**
+
 - (+) Parity with `writeLink()`.
 - (+) No behavior change — it's a warning, not an error.
 - (-) The `getById` call is already happening (line 407) — this adds a namespace check on the result, not a new query.
@@ -1081,6 +1128,7 @@ private getEmbeddingTableCached(namespace: string): string | null {
 Then replace `this.namespaceRepo.getEmbeddingTable(namespace)` calls with `this.getEmbeddingTableCached(namespace)` in `ensureVectorReady`, `ensureVectorReadable`, and other callers.
 
 **Trade-offs:**
+
 - (+) Realizes the original design intent. Eliminates redundant DB reads during hot retrieval paths.
 - (-) Must ensure cache invalidation is correct. Currently `.delete()` is called in `deleteNamespace` and `.set()` is called after reindex swap — these cover the mutation paths.
 
@@ -1089,6 +1137,7 @@ Then replace `this.namespaceRepo.getEmbeddingTable(namespace)` calls with `this.
 Delete `embeddingTableCache`, all `.set()` calls, and the `.delete()` call. The DB roundtrip via `namespaceRepo.getEmbeddingTable()` is cheap (single-row lookup by primary key) and always correct.
 
 **Trade-offs:**
+
 - (+) Eliminates dead code and potential cache-staleness bugs.
 - (+) Simpler codebase.
 - (-) Slightly more DB roundtrips on hot paths. Negligible for better-sqlite3 (synchronous, in-process, cached by SQLite's page cache).
@@ -1125,6 +1174,7 @@ private isSqliteVecLoaded(): boolean {
 ```
 
 **Trade-offs:**
+
 - (+) Eliminates repeated `SELECT vec_version()` calls. On a hot retrieval path, this removes one SQL roundtrip per `retrieve()` call.
 - (+) Correct — sqlite-vec cannot be loaded or unloaded after `prepareDatabase()` runs.
 - (-) If someone externally loads sqlite-vec after store construction (unlikely but technically possible), the cached value would be stale. This is not a realistic concern — `prepareDatabase()` loads it at construction time.
@@ -1158,15 +1208,20 @@ The `OR` with three `IN (SELECT ...)` subqueries prevents SQLite from using any 
 this.db.prepare('DELETE FROM trageti_links WHERE namespace = ?').run(namespace);
 
 // Step 2: Delete orphaned cross-namespace links (rare case)
-this.db.prepare(`
+this.db
+  .prepare(
+    `
   DELETE FROM trageti_links
   WHERE from_id IN (SELECT id FROM trageti_assertions WHERE namespace = ?)
      OR to_id IN (SELECT id FROM trageti_assertions WHERE namespace = ?)
      OR source_episode_id IN (SELECT id FROM trageti_episodes WHERE namespace = ?)
-`).run(namespace, namespace, namespace);
+`,
+  )
+  .run(namespace, namespace, namespace);
 ```
 
 **Trade-offs:**
+
 - (+) The common case (step 1) is a simple indexed delete.
 - (+) The rare case (step 2) only runs the expensive OR'd subqueries on the remaining rows (after step 1 removed the bulk).
 - (-) Two statements instead of one. Both run within the existing transaction, so atomicity is preserved.
@@ -1188,6 +1243,7 @@ DELETE FROM trageti_links WHERE id IN (
 ```
 
 **Trade-offs:**
+
 - (+) Single statement.
 - (-) More complex SQL. The `UNION` approach still requires scanning for cross-namespace links. The two-statement approach is simpler and likely faster due to the reduced working set for step 2.
 
@@ -1209,6 +1265,7 @@ All six Codex findings were verified as correct:
 ## Recommended Fix Priority
 
 **Immediate (P1s) — estimated effort:**
+
 1. Bundle validator bypass (#2) — ~10 lines, low risk
 2. Supersession guard (#3) — ~25 lines across two locations, low risk
 3. `getMissingIndexing` namespace filter (#5) — ~3 lines, low risk
@@ -1216,16 +1273,7 @@ All six Codex findings were verified as correct:
 5. Middleware ordering (#1) — ~50 lines refactor across TragetiStore/middleware/retrieve, moderate risk
 6. Reindex isolation (#4) — ~30 lines + design decision on lock vs. catch-up, moderate risk
 
-**Next (P2s):**
-7. `assembleContext` positionRange (#8) — 1 line
-8. `getConnected` N+1 (#9) — 1 line
-9. Vector routing warning gap (#7) — ~10 lines
-10. `assembleContext` filter propagation (#15) — ~15 lines in types + assemble
-11. Snapshot SQL filtering (#14) — ~20 lines in AssertionRepository.query()
-12. CTE depth guards (#12) — ~10 lines mechanical
-13. `LinearScorer.score()` mismatch (#11) — documentation update
-14. Global logger (#13) — ~20 lines refactor
-15. Scorer temporal awareness (#10) — design decision + implementation
+**Next (P2s):** 7. `assembleContext` positionRange (#8) — 1 line 8. `getConnected` N+1 (#9) — 1 line 9. Vector routing warning gap (#7) — ~10 lines 10. `assembleContext` filter propagation (#15) — ~15 lines in types + assemble 11. Snapshot SQL filtering (#14) — ~20 lines in AssertionRepository.query() 12. CTE depth guards (#12) — ~10 lines mechanical 13. `LinearScorer.score()` mismatch (#11) — documentation update 14. Global logger (#13) — ~20 lines refactor 15. Scorer temporal awareness (#10) — design decision + implementation
 
 **Track (P3s):**
 16–20: Address during routine maintenance, ~5-15 lines each.

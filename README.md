@@ -436,8 +436,7 @@ for the formatter, and `coverage.includedAssertions` is what fit in
 `tokenBudget`.
 
 By default `assembleContext()` keeps a 100-result floor and expands the fetch
-limit from `tokenBudget` using a 64-token-per-assertion estimate, capped at
-1000. Override with `retrievalLimit`, tune with `retrievalExpansion`, or pass
+limit from `tokenBudget` using a 64-token-per-assertion estimate, capped at 1000. Override with `retrievalLimit`, tune with `retrievalExpansion`, or pass
 `retrievalLimit: false` / `null` to use the 100-row floor without expansion.
 
 `tokenBudget` is an estimate, not a model-guaranteed tokenizer count. Built-in

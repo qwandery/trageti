@@ -20,14 +20,14 @@ External references used where the review touches security or SQL/DDL best pract
 
 ## Findings
 
-| Severity | Finding | Primary locations |
-| --- | --- | --- |
-| P1 / Security | `ColumnExtension.definition` is still raw executable DDL despite the new `createSQL` hardening. | `src/db/schema/extensions.ts:102`, `src/domain/types.ts:603`, `README.md:450` |
-| P2 | Cross-namespace graph traversal is documented as traversable, but multi-hop traversal remains pinned to the original link namespace. | `README.md:405`, `src/defaults/graph/CTEGraphAdapter.ts:89`, `src/pipeline/retrieve.ts:503` |
-| P2 | `findPath()` returns a successful zero-hop path for nonexistent assertion IDs. | `src/defaults/graph/CTEGraphAdapter.ts:142`, `src/pipeline/graph.ts:69` |
-| P2 | `explain()` does not model `retrieve()` vector-readiness and vector-shape failures for caller-supplied query embeddings. | `src/store/TragetiStore.ts:1394`, `src/store/TragetiStore.ts:1408`, `src/pipeline/retrieve.ts:276` |
-| P2 | File-backed database handles opened by `prepareDatabase()` / `TragetiStore.create()` can leak when setup fails. | `src/defaults/connection/prepareDatabase.ts:30`, `src/store/TragetiStore.ts:212` |
-| P2 | `getMissingIndexing()` unnecessarily requires sqlite-vec when the vec0 table has not been created yet. | `src/store/TragetiStore.ts:1115`, `src/store/TragetiStore.ts:1866` |
+| Severity      | Finding                                                                                                                              | Primary locations                                                                                  |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| P1 / Security | `ColumnExtension.definition` is still raw executable DDL despite the new `createSQL` hardening.                                      | `src/db/schema/extensions.ts:102`, `src/domain/types.ts:603`, `README.md:450`                      |
+| P2            | Cross-namespace graph traversal is documented as traversable, but multi-hop traversal remains pinned to the original link namespace. | `README.md:405`, `src/defaults/graph/CTEGraphAdapter.ts:89`, `src/pipeline/retrieve.ts:503`        |
+| P2            | `findPath()` returns a successful zero-hop path for nonexistent assertion IDs.                                                       | `src/defaults/graph/CTEGraphAdapter.ts:142`, `src/pipeline/graph.ts:69`                            |
+| P2            | `explain()` does not model `retrieve()` vector-readiness and vector-shape failures for caller-supplied query embeddings.             | `src/store/TragetiStore.ts:1394`, `src/store/TragetiStore.ts:1408`, `src/pipeline/retrieve.ts:276` |
+| P2            | File-backed database handles opened by `prepareDatabase()` / `TragetiStore.create()` can leak when setup fails.                      | `src/defaults/connection/prepareDatabase.ts:30`, `src/store/TragetiStore.ts:212`                   |
+| P2            | `getMissingIndexing()` unnecessarily requires sqlite-vec when the vec0 table has not been created yet.                               | `src/store/TragetiStore.ts:1115`, `src/store/TragetiStore.ts:1866`                                 |
 
 ## Detailed Findings
 

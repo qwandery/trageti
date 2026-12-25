@@ -125,7 +125,14 @@ describe('explain() / retrieve() parity for vector blockers (TRG-T1-010)', () =>
       embeddingProvider: new MockEmbeddingProvider({ dimension: DIM }),
     });
     await store.init();
-    await store.writeEpisode({ id: 'ep-1', namespace: NS, position: 1, occurredAt: '', type: 'doc', content: 'episode' });
+    await store.writeEpisode({
+      id: 'ep-1',
+      namespace: NS,
+      position: 1,
+      occurredAt: '',
+      type: 'doc',
+      content: 'episode',
+    });
     await store.writeAssertion({
       id: 'a-1',
       namespace: NS,
@@ -142,7 +149,12 @@ describe('explain() / retrieve() parity for vector blockers (TRG-T1-010)', () =>
     });
     // The vec0 table is created on first index.
     await store.indexAssertion('a-1');
-    const query: RetrievalQuery = { namespace: NS, queryText: 'anything', temporalAnchor: 5, retrievalStrategy: 'vector' };
+    const query: RetrievalQuery = {
+      namespace: NS,
+      queryText: 'anything',
+      temporalAnchor: 5,
+      retrievalStrategy: 'vector',
+    };
     expect(await outcome(() => store.retrieve(query))).toBe('ok');
     expect(await outcome(() => store.explain(query))).toBe('ok');
     await store.close();

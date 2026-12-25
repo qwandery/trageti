@@ -25,17 +25,17 @@ The v0.4.2-alpha.0 implementation resolves most of the revised alpha.1 remediati
 
 ### Findings
 
-| Priority | Issue | Location |
-| --- | --- | --- |
-| P1 | Links can be written and traversed with temporal windows that predate their source/target assertions; traversal also does not verify the origin assertion is valid at the anchor. | `src/store/TragetiStore.ts:574`, `src/store/TragetiStore.ts:1847`, `src/defaults/graph/CTEGraphAdapter.ts:73`, `src/defaults/graph/CTEGraphAdapter.ts:175` |
-| P1 | `advanced.closeAssertion()` bypasses namespace operation locks, so it can mutate active/superseded state during a reindex lock. | `src/store/TragetiStore.ts:539`, `src/store/TragetiStore.ts:550`, `src/store/TragetiStore.ts:1754` |
-| P1 | Reranked result ordering is based on reranker scores, but `RetrievedAssertion.score` still exposes the first-stage score. | `src/pipeline/retrieve.ts:533`, `src/pipeline/retrieve.ts:539`, `src/pipeline/retrieve.ts:549` |
-| P2 | `explain()` still reports vector readiness failures as notes for `retrievalStrategy: 'vector'` instead of throwing the same typed errors as `retrieve()`. | `src/store/TragetiStore.ts:1419`, `src/store/TragetiStore.ts:1440`, `src/store/TragetiStore.ts:1461` |
-| P2 | `package-lock.json` still says `0.4.1-alpha.1` while `package.json` says `0.4.2-alpha.0`. | `package-lock.json:3`, `package-lock.json:9`, `package.json:3` |
-| P2 | Namespace-scoped storage is advertised, but core IDs are globally unique and this is not made explicit enough for multi-tenant adopters. | `src/db/migrations/v001_baseline.ts:39`, `src/db/migrations/v001_baseline.ts:49`, `README.md:653` |
-| P3 | Retrieval comments and README/API docs drifted after the hybrid/reranker changes. | `src/pipeline/retrieve.ts:337`, `src/pipeline/retrieve.ts:371`, `README.md:230`, `README.md:532` |
-| P3 | Demos remain useful but do not cover the new v0.4.2 surfaces: rerankers, self-citation, token counters, retrieval expansion controls, schema-extension hardening, or vectorless production flows. | `demos/README.md:10`, `demos/shared/synthesis.ts:129` |
-| P3 | The canonical spec document still identifies `0.4.0-rev.0` as the implemented package and does not cover v0.4.2 additions. | `_docs/specs/trageti-spec-v0.3-rev2.md:5` |
+| Priority | Issue                                                                                                                                                                                             | Location                                                                                                                                                   |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P1       | Links can be written and traversed with temporal windows that predate their source/target assertions; traversal also does not verify the origin assertion is valid at the anchor.                 | `src/store/TragetiStore.ts:574`, `src/store/TragetiStore.ts:1847`, `src/defaults/graph/CTEGraphAdapter.ts:73`, `src/defaults/graph/CTEGraphAdapter.ts:175` |
+| P1       | `advanced.closeAssertion()` bypasses namespace operation locks, so it can mutate active/superseded state during a reindex lock.                                                                   | `src/store/TragetiStore.ts:539`, `src/store/TragetiStore.ts:550`, `src/store/TragetiStore.ts:1754`                                                         |
+| P1       | Reranked result ordering is based on reranker scores, but `RetrievedAssertion.score` still exposes the first-stage score.                                                                         | `src/pipeline/retrieve.ts:533`, `src/pipeline/retrieve.ts:539`, `src/pipeline/retrieve.ts:549`                                                             |
+| P2       | `explain()` still reports vector readiness failures as notes for `retrievalStrategy: 'vector'` instead of throwing the same typed errors as `retrieve()`.                                         | `src/store/TragetiStore.ts:1419`, `src/store/TragetiStore.ts:1440`, `src/store/TragetiStore.ts:1461`                                                       |
+| P2       | `package-lock.json` still says `0.4.1-alpha.1` while `package.json` says `0.4.2-alpha.0`.                                                                                                         | `package-lock.json:3`, `package-lock.json:9`, `package.json:3`                                                                                             |
+| P2       | Namespace-scoped storage is advertised, but core IDs are globally unique and this is not made explicit enough for multi-tenant adopters.                                                          | `src/db/migrations/v001_baseline.ts:39`, `src/db/migrations/v001_baseline.ts:49`, `README.md:653`                                                          |
+| P3       | Retrieval comments and README/API docs drifted after the hybrid/reranker changes.                                                                                                                 | `src/pipeline/retrieve.ts:337`, `src/pipeline/retrieve.ts:371`, `README.md:230`, `README.md:532`                                                           |
+| P3       | Demos remain useful but do not cover the new v0.4.2 surfaces: rerankers, self-citation, token counters, retrieval expansion controls, schema-extension hardening, or vectorless production flows. | `demos/README.md:10`, `demos/shared/synthesis.ts:129`                                                                                                      |
+| P3       | The canonical spec document still identifies `0.4.0-rev.0` as the implemented package and does not cover v0.4.2 additions.                                                                        | `_docs/specs/trageti-spec-v0.3-rev2.md:5`                                                                                                                  |
 
 ## Detailed Findings
 
@@ -246,24 +246,24 @@ These are not all bugs, but they should be explicit roadmap or limitation items 
 
 ## Remediation Status Against Revised Alpha.1 Review
 
-| Revised finding | v0.4.2 status |
-| --- | --- |
-| Hybrid recall vector-bounded | Mostly resolved. Code now unions independent BM25 and vector candidates. Comments remain stale. |
-| Raw `ColumnExtension.definition` | Mostly resolved with a conservative validator. Docs should better state the accepted grammar. |
-| Context assembly fixed 100 ceiling and coverage count | Resolved. Fetch limit expands from budget; coverage has total/fetched/included. |
-| Cross-namespace graph traversal pinned to original namespace | Resolved for recursive traversal. Remaining issue: source assertion validity is not checked. |
-| `findPath(id, id)` for missing endpoints | Resolved. |
-| `explain()` vector parity | Partially resolved. Caller embedding validation is shared; vector readiness failures are still notes. |
-| Failed setup handle leaks | Resolved by owned-handle cleanup in create/prepare failure paths. |
-| `getMissingIndexing()` without sqlite-vec and absent table | Resolved. |
-| First-init migration and namespace creation races | Mostly resolved via `BEGIN IMMEDIATE` migrations and conflict-tolerant namespace insert/re-read. |
-| Opt-in pluggable reranker | Added, but final score semantics are flawed. |
-| Minimal self-citation helper | Resolved. |
-| Token budget docs and token counter | Resolved. |
-| Dense graph CTE docs | Resolved in README/dev docs. |
-| Orphan staging vec0 tables | Resolved with init-time cleanup. |
-| Release alpha tagging | Partially resolved in `publishConfig.tag` and Changesets pre mode. Live npm dist-tags not verified. |
-| Release metadata consistency | Not fully resolved because `package-lock.json` is stale. |
+| Revised finding                                              | v0.4.2 status                                                                                         |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| Hybrid recall vector-bounded                                 | Mostly resolved. Code now unions independent BM25 and vector candidates. Comments remain stale.       |
+| Raw `ColumnExtension.definition`                             | Mostly resolved with a conservative validator. Docs should better state the accepted grammar.         |
+| Context assembly fixed 100 ceiling and coverage count        | Resolved. Fetch limit expands from budget; coverage has total/fetched/included.                       |
+| Cross-namespace graph traversal pinned to original namespace | Resolved for recursive traversal. Remaining issue: source assertion validity is not checked.          |
+| `findPath(id, id)` for missing endpoints                     | Resolved.                                                                                             |
+| `explain()` vector parity                                    | Partially resolved. Caller embedding validation is shared; vector readiness failures are still notes. |
+| Failed setup handle leaks                                    | Resolved by owned-handle cleanup in create/prepare failure paths.                                     |
+| `getMissingIndexing()` without sqlite-vec and absent table   | Resolved.                                                                                             |
+| First-init migration and namespace creation races            | Mostly resolved via `BEGIN IMMEDIATE` migrations and conflict-tolerant namespace insert/re-read.      |
+| Opt-in pluggable reranker                                    | Added, but final score semantics are flawed.                                                          |
+| Minimal self-citation helper                                 | Resolved.                                                                                             |
+| Token budget docs and token counter                          | Resolved.                                                                                             |
+| Dense graph CTE docs                                         | Resolved in README/dev docs.                                                                          |
+| Orphan staging vec0 tables                                   | Resolved with init-time cleanup.                                                                      |
+| Release alpha tagging                                        | Partially resolved in `publishConfig.tag` and Changesets pre mode. Live npm dist-tags not verified.   |
+| Release metadata consistency                                 | Not fully resolved because `package-lock.json` is stale.                                              |
 
 ## Core API Surface Review
 
@@ -462,4 +462,3 @@ Overall assessment: useful and differentiated, especially if positioned as a tem
 6. Correct stale comments and README/spec drift.
 7. Add minimal demos for self-citation, vectorless retrieval, reranker, token counter, and schema extensions.
 8. Document global ID policy and multi-tenant guidance.
-

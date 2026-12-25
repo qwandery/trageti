@@ -406,7 +406,16 @@ describe('link temporal consistency (TRG-T1-001, TRG-T1-003..005)', () => {
   }
 
   function link(id: string, fromId: string, toId: string, validFrom: number) {
-    return { id, namespace: G, fromId, toId, linkType: 'related', validFrom, validUntil: null, sourceEpisodeId: 'ep-1' };
+    return {
+      id,
+      namespace: G,
+      fromId,
+      toId,
+      linkType: 'related',
+      validFrom,
+      validUntil: null,
+      sourceEpisodeId: 'ep-1',
+    };
   }
 
   it('writeLink rejects a link dated before its target exists', async () => {
@@ -463,7 +472,12 @@ describe('link temporal consistency (TRG-T1-001, TRG-T1-003..005)', () => {
   it('getConnected returns nothing from an expired origin unless superseded history is requested', async () => {
     const { store } = await linkStore();
     await store.writeLink(link('l-from-expired', 'expired', 'target', 1));
-    const strict = await store.getConnected({ namespace: G, fromAssertionId: 'expired', temporalAnchor: 5, maxDepth: 2 });
+    const strict = await store.getConnected({
+      namespace: G,
+      fromAssertionId: 'expired',
+      temporalAnchor: 5,
+      maxDepth: 2,
+    });
     expect(strict).toEqual([]);
     const historical = await store.getConnected({
       namespace: G,
