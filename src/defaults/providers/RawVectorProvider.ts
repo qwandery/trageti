@@ -9,6 +9,8 @@ import { toFloat32Array, vectorValidationError } from '../../internal/vector.js'
  * indexer reads them back at index time. Embeds an unknown text fails fast
  * with EmbeddingProviderError; the calling layer turns this into a sanitized
  * skipped[] entry under `onProviderError: 'skip'`.
+ *
+ * @public
  */
 export class RawVectorProvider implements EmbeddingProvider {
   readonly name = 'raw-vector';

@@ -13,10 +13,12 @@
  *   - emitOnce(code, scopeKey) — registers a one-shot suppression key so
  *     "once per process" warnings (TRGT_MOCK_PROVIDER_NON_PRODUCTION,
  *     TRGT_DEPRECATED_USAGE per-symbol, etc.) do not flood.
+ *
+ * @public
  */
-
 export type LogFields = Record<string, unknown>;
 
+/** @public */
 export interface Logger {
   debug(code: string, fields?: LogFields): void;
   info(code: string, fields?: LogFields): void;
@@ -26,6 +28,7 @@ export interface Logger {
   flush?(): void | Promise<void>;
 }
 
+/** @public */
 export interface Metrics {
   incr(name: string, fields?: Record<string, string | number>): void;
   observe(name: string, value: number, fields?: Record<string, string | number>): void;
@@ -46,6 +49,7 @@ function emit(level: string, code: string, fields?: LogFields): void {
   process.stderr.write(`[trageti:${level}] code=${code}${formatFields(fields)}\n`);
 }
 
+/** @public */
 export class ConsoleLogger implements Logger {
   debug(_code: string, _fields?: LogFields): void {
     /* silent — debug/info emit only when callers wrap a more verbose logger */
@@ -61,6 +65,7 @@ export class ConsoleLogger implements Logger {
   }
 }
 
+/** @public */
 export class NoopLogger implements Logger {
   debug(): void {}
   info(): void {}

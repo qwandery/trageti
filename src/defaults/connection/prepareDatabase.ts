@@ -40,6 +40,7 @@ function validatePragma(key: string, value: string | number): void {
   if (errors.length > 0) throw new ValidationError(errors, 'PrepareDatabase');
 }
 
+/** @public */
 export function prepareDatabase(source: string | DatabaseType, options: PrepareDatabaseOptions = {}): DatabaseType {
   const ownsHandle = typeof source === 'string';
   const db = ownsHandle ? new (loadBetterSqlite3())(source, options.betterSqlite3) : source;

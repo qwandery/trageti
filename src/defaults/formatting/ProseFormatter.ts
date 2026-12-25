@@ -15,6 +15,7 @@ function citationMarker(citations: AssertionCitation[]): string {
   return ` [${parts.join(', ')}]`;
 }
 
+/** @public */
 export class ProseFormatter implements ContextFormatter {
   private readonly tokenOptions: ResolvedTokenCounter;
 

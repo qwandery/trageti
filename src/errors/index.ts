@@ -17,6 +17,11 @@
  *   - EMBEDDING_*  — embedding-provider failures
  */
 
+/**
+ * Stable error codes. Public contract: a code is never renamed or repurposed.
+ *
+ * @public
+ */
 export const ErrorCode = {
   // v0.2 codes — preserved for back-compat
   NAMESPACE_NOT_INITIALIZED: 'NAMESPACE_NOT_INITIALIZED',
@@ -86,8 +91,10 @@ export const ErrorCode = {
   INTERNAL_INVARIANT: 'INTERNAL_INVARIANT',
 } as const;
 
+/** @public */
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
 
+/** @public */
 export class TragetiError extends Error {
   readonly code: string;
 
@@ -128,6 +135,7 @@ export function asStoreBusy(err: unknown, operation: string): unknown {
   return err;
 }
 
+/** @public */
 export class NamespaceNotInitializedError extends TragetiError {
   constructor(namespace: string) {
     super(
@@ -138,6 +146,7 @@ export class NamespaceNotInitializedError extends TragetiError {
   }
 }
 
+/** @public */
 export class NamespaceHashCollisionError extends TragetiError {
   constructor(namespace: string, collidingNamespace: string, tableName: string) {
     super(
@@ -148,6 +157,7 @@ export class NamespaceHashCollisionError extends TragetiError {
   }
 }
 
+/** @public */
 export class SchemaExtensionError extends TragetiError {
   readonly violations: string[];
 
@@ -158,6 +168,7 @@ export class SchemaExtensionError extends TragetiError {
   }
 }
 
+/** @public */
 export class ValidationError extends TragetiError {
   readonly errors: string[];
 
@@ -168,6 +179,7 @@ export class ValidationError extends TragetiError {
   }
 }
 
+/** @public */
 export class MigrationError extends TragetiError {
   readonly migrationVersion: number;
   readonly violations?: ReadonlyArray<Record<string, unknown>>;
@@ -184,6 +196,7 @@ export class MigrationError extends TragetiError {
   }
 }
 
+/** @public */
 export class ConnectionVerificationError extends TragetiError {
   constructor(reason: string) {
     super(ErrorCode.CONNECTION_VERIFICATION_ERROR, `Connection verification failed: ${reason}`);
@@ -193,6 +206,7 @@ export class ConnectionVerificationError extends TragetiError {
 
 // ─── v0.3 errors ────────────────────────────────────────────────────────────
 
+/** @public */
 export class StoreClosedError extends TragetiError {
   constructor(operation?: string) {
     super(
@@ -205,6 +219,7 @@ export class StoreClosedError extends TragetiError {
   }
 }
 
+/** @public */
 export class NamespaceDimensionMismatchError extends TragetiError {
   readonly namespace: string;
   /** The namespace's registered dimension, or `null` when it is vectorless
@@ -229,6 +244,7 @@ export class NamespaceDimensionMismatchError extends TragetiError {
   }
 }
 
+/** @public */
 export class MigrationCompatibilityError extends TragetiError {
   readonly kind: string;
   readonly details: Record<string, unknown>;
@@ -241,6 +257,7 @@ export class MigrationCompatibilityError extends TragetiError {
   }
 }
 
+/** @public */
 export class ReferencedExtensionTableError extends TragetiError {
   readonly namespace: string;
   readonly blockingTables: string[];
@@ -256,6 +273,7 @@ export class ReferencedExtensionTableError extends TragetiError {
   }
 }
 
+/** @public */
 export class MissingPeerDependencyError extends TragetiError {
   readonly packageName: string;
   readonly installCommand: string;
@@ -274,6 +292,7 @@ export class MissingPeerDependencyError extends TragetiError {
   }
 }
 
+/** @public */
 export class IndexingError extends TragetiError {
   readonly assertionId?: string;
 
@@ -284,6 +303,7 @@ export class IndexingError extends TragetiError {
   }
 }
 
+/** @public */
 export class RetrievalInputError extends TragetiError {
   constructor(code: string, message: string) {
     super(code, message);
@@ -291,13 +311,17 @@ export class RetrievalInputError extends TragetiError {
   }
 }
 
-/** Per-item failure entry shared by IndexBatchResult and ReindexResult. */
+/** Per-item failure entry shared by IndexBatchResult and ReindexResult.
+ *
+ * @public
+ */
 export interface SkippedEntry {
   assertionId: string;
   reason: string;
   errorCode?: string;
 }
 
+/** @public */
 export class ReindexError extends TragetiError {
   readonly namespace: string;
   readonly indexed: number;
@@ -329,6 +353,7 @@ export class ReindexError extends TragetiError {
   }
 }
 
+/** @public */
 export class EmbeddingProviderError extends TragetiError {
   readonly providerName: string;
   readonly indexed: number;

@@ -33,6 +33,8 @@ function rowToLink(row: LinkRow): GraphAdapterLink {
  * Performance note: CTE-based BFS may be slow on dense graphs or large namespaces.
  * For production use with large graphs, implement a custom GraphQueryAdapter backed
  * by a graph-native query engine.
+ *
+ * @public
  */
 export class CTEGraphAdapter implements GraphQueryAdapter {
   findConnected(

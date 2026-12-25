@@ -24,6 +24,7 @@ interface AssertionPayload {
   supersessionChain?: AssertionPayload[];
 }
 
+/** @public */
 export class JsonFormatter implements ContextFormatter {
   private readonly tokenOptions: ResolvedTokenCounter;
 

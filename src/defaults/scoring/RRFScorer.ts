@@ -1,5 +1,6 @@
 import type { IRetrievalScorer, ScoredCandidate, ScoringContext } from '../../domain/types.js';
 
+/** @public */
 export interface RRFScorerOptions {
   k?: number;
   includeRecency?: boolean;
@@ -34,6 +35,8 @@ function rankBy(
  *
  * RRF ignores raw score magnitudes and fuses ranked lists from semantic, BM25,
  * and optional recency signals.
+ *
+ * @public
  */
 export class RRFScorer implements IRetrievalScorer {
   private readonly k: number;

@@ -1,12 +1,14 @@
 import type { IRetrievalScorer, ScoredCandidate, ScoringContext } from '../../domain/types.js';
 import { ErrorCode, TragetiError } from '../../errors/index.js';
 
+/** @public */
 export interface LinearScorerWeights {
   semantic: number;
   keyword: number;
   recency: number;
 }
 
+/** @public */
 export interface LinearScorerOptions {
   weights?: Partial<LinearScorerWeights>;
   recencyMode?: 'namespace-position' | 'anchor-distance';
@@ -36,6 +38,8 @@ function anchorDistanceRecency(candidate: ScoredCandidate, context: ScoringConte
  *
  * This is the renamed form of the pre-rev2 default scorer. It is retained for
  * callers who want explicit signal weights instead of rank-based fusion.
+ *
+ * @public
  */
 export class LinearScorer implements IRetrievalScorer {
   static readonly WEIGHTS = {

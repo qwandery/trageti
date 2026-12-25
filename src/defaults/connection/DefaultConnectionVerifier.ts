@@ -18,6 +18,8 @@ import { ConnectionVerificationError } from '../../errors/index.js';
  * elsewhere — `prepareDatabase()` when loading was requested, the
  * `ensureVectorReady` chokepoint on vector paths, and `TRGT_RETRIEVE_VECTOR_SKIPPED`
  * on hybrid fallback.
+ *
+ * @public
  */
 export class DefaultConnectionVerifier implements ConnectionVerifier {
   verify(db: Database, logger?: Logger): void {

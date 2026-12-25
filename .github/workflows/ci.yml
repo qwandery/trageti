@@ -55,6 +55,17 @@ jobs:
         if: matrix.node-version == '20.x'
         run: npm run test:e2e
 
+      # The checked-in API report must match the built declarations.
+      - name: API report
+        if: matrix.node-version == '22.x'
+        run: npm run api:check
+
+      - name: API change needs a changeset
+        if: matrix.node-version == '22.x' && github.event_name == 'pull_request'
+        run: |
+          git fetch --no-tags --depth=200 origin "${{ github.base_ref }}"
+          npm run check:api-changeset
+
       # Companion packages declare engines.node >=22 (owner decision D-05).
       - name: Companion packages (build, typecheck, lint, coverage)
         if: matrix.node-version == '22.x'

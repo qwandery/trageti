@@ -189,6 +189,7 @@ function secureDeleteKeyword(value: unknown): 'OFF' | 'ON' | 'FAST' {
   return value === 2 ? 'FAST' : value === 1 ? 'ON' : 'OFF';
 }
 
+/** @public */
 export class TragetiStore {
   private readonly db: Database;
   private readonly options: TragetiStoreOptions & {

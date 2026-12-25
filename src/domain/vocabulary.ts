@@ -1,3 +1,4 @@
+/** @public */
 export const RecommendedAssertionTypes = Object.freeze({
   FACT: 'fact',
   UPDATE: 'update',
@@ -8,6 +9,7 @@ export const RecommendedAssertionTypes = Object.freeze({
   PATTERN: 'pattern',
 } as const);
 
+/** @public */
 export type RecommendedAssertionType = (typeof RecommendedAssertionTypes)[keyof typeof RecommendedAssertionTypes];
 
 /**
@@ -26,6 +28,8 @@ export type RecommendedAssertionType = (typeof RecommendedAssertionTypes)[keyof 
  * to give callers a clearly-named alternative to overusing `supersedesId`
  * for nuanced layering — replacement removes the predecessor from snapshot
  * retrieval; layering keeps both assertions valid and connects them by link.
+ *
+ * @public
  */
 export const RecommendedLinkTypes = Object.freeze({
   // Structural / sequential
@@ -42,4 +46,5 @@ export const RecommendedLinkTypes = Object.freeze({
   MEASURES: 'measures',
 } as const);
 
+/** @public */
 export type RecommendedLinkType = (typeof RecommendedLinkTypes)[keyof typeof RecommendedLinkTypes];

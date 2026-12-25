@@ -57,6 +57,8 @@ export type {
   InitNamespaceOptions,
   NamespaceStats,
   IndexBatchItem,
+  IndexBatchSkipped,
+  IndexingStateOptions,
   IndexBatchOptions,
   IndexBatchResult,
   ReindexOptions,
@@ -139,3 +141,4 @@ export {
   ReferencedExtensionTableError,
   MissingPeerDependencyError,
 } from './errors/index.js';
+export type { SkippedEntry } from './errors/index.js';

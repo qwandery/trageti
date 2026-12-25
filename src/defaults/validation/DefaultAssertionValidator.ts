@@ -11,6 +11,7 @@ function requiredStringError(value: unknown, label: string): string | null {
   return null;
 }
 
+/** @public */
 export interface DefaultAssertionValidatorOptions {
   /** When true, citations with null excerpt fail validation. Default false.
    *  Only consulted when `enforceCitationExcerptPolicy` is not false. */
@@ -40,6 +41,8 @@ export interface DefaultAssertionValidatorOptions {
  * TragetiStore.writeAssertion() and runs *before* this validator. This
  * validator does not re-check those — by the time it is reached, the
  * structural invariants have already passed (decision §2 ordering rule).
+ *
+ * @public
  */
 export class DefaultAssertionValidator implements AssertionValidator {
   private readonly db: Database;

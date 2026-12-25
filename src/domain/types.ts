@@ -3,6 +3,7 @@ import type { Logger, Metrics } from '../internal/logger.js';
 
 // ─── Core domain ─────────────────────────────────────────────────────────────
 
+/** @public */
 export interface Episode {
   id: string;
   namespace: string;
@@ -19,6 +20,7 @@ export interface Episode {
   extensions: Record<string, unknown>;
 }
 
+/** @public */
 export interface Assertion {
   id: string;
   namespace: string;
@@ -51,6 +53,8 @@ export interface Assertion {
 /**
  * Source reference for an assertion. Every assertion must have at least one citation.
  * Multiple citations are permitted for assertions synthesised from more than one passage.
+ *
+ * @public
  */
 export interface AssertionCitation {
   id: string;
@@ -75,6 +79,8 @@ export interface AssertionCitation {
 /**
  * Inline citation shape accepted by writeAssertion(). Caller supplies id; assertionId
  * and createdAt are filled in by the store at insert time.
+ *
+ * @public
  */
 export type NewAssertionCitation = Omit<AssertionCitation, 'assertionId' | 'createdAt'>;
 
@@ -82,6 +88,8 @@ export type NewAssertionCitation = Omit<AssertionCitation, 'assertionId' | 'crea
  * Citation shape accepted by `writeCitation()` when attaching a citation to an
  * already-written assertion. The caller supplies `assertionId`; `createdAt` is
  * filled in by the store.
+ *
+ * @public
  */
 export type NewLateCitation = Omit<AssertionCitation, 'createdAt'>;
 
@@ -95,12 +103,16 @@ export type NewLateCitation = Omit<AssertionCitation, 'createdAt'>;
  * @deprecated Use `NewAssertionInput` (the v0.3 write-API shape). `NewAssertion`
  * is retained as an alias for back-compat and will be removed in a future
  * major version.
+ *
+ * @public
  */
 export type NewAssertion = NewAssertionInput;
 
 /**
  * v0.3 public write-API shape. `validUntil`, `supersedesId`, `entityId`, and
  * `entityType` are optional; omitting them is equivalent to passing `null`.
+ *
+ * @public
  */
 export type NewAssertionInput = Omit<
   Assertion,
@@ -125,6 +137,8 @@ export type NewAssertionInput = Omit<
  * v0.3 shape passed to AssertionValidator.validate(). Every nullable field is
  * explicit `null` (never `undefined`). `extensions` holds the values supplied
  * on write (an empty object when none were).
+ *
+ * @public
  */
 export type NormalizedNewAssertion = Omit<Assertion, 'createdAt' | 'extensions' | 'citations'> & {
   citations: NewAssertionCitation[];
@@ -133,7 +147,11 @@ export type NormalizedNewAssertion = Omit<Assertion, 'createdAt' | 'extensions' 
 
 // ─── Extension filters ────────────────────────────────────────────────────────
 
-/** A value that can be compared with an extension column. */
+/**
+ * A value that can be compared with an extension column.
+ *
+ * @public
+ */
 export type FilterScalar = string | number | boolean | null;
 
 /**
@@ -141,6 +159,8 @@ export type FilterScalar = string | number | boolean | null;
  * - a scalar: equality (`null` means `IS NULL`);
  * - `{ in: [...] }`: membership, at most 500 values;
  * - `{ gt, gte, lt, lte }`: a numeric range, any combination.
+ *
+ * @public
  */
 export type ColumnFilter =
   | FilterScalar
@@ -152,6 +172,8 @@ export type ColumnFilter =
  * `TableExtension` with an `assertionIdColumn`). `equals` adds column
  * equalities on that row. Typical use: a host-owned approvals table, with
  * `{ table: 'approvals', equals: { status: 'approved' } }`.
+ *
+ * @public
  */
 export interface ExistsInFilter {
   table: string;
@@ -160,9 +182,13 @@ export interface ExistsInFilter {
 
 /** v0.4 write-API shape for episodes. Extension-column values are not accepted
  * by the core writer; registered extension columns are read back under
- * `Episode.extensions`. */
+ * `Episode.extensions`.
+ *
+ * @public
+ */
 export type NewEpisodeInput = Omit<Episode, 'createdAt' | 'extensions'>;
 
+/** @public */
 export interface AssertionLink {
   id: string;
   namespace: string;
@@ -182,15 +208,20 @@ export interface AssertionLink {
 
 /** v0.4 write-API shape for links. Extension-column values are not accepted by
  * the core writer; registered extension columns are read back under
- * `AssertionLink.extensions`. */
+ * `AssertionLink.extensions`.
+ *
+ * @public
+ */
 export type NewAssertionLinkInput = Omit<AssertionLink, 'createdAt' | 'extensions'>;
 
+/** @public */
 export interface NewEpisodeBundleInput {
   episode: NewEpisodeInput;
   assertions: NewAssertionInput[];
   links?: NewAssertionLinkInput[];
 }
 
+/** @public */
 export interface EpisodeBundleWriteResult {
   episode: Episode;
   assertions: Assertion[];
@@ -199,11 +230,15 @@ export interface EpisodeBundleWriteResult {
 
 /** Link shape returned by graph adapters. The store hydrates public
  * `AssertionLink.extensions` for built-in repository-backed links, so custom
- * adapters may omit the extensions bag. */
+ * adapters may omit the extensions bag.
+ *
+ * @public
+ */
 export type GraphAdapterLink = Omit<AssertionLink, 'extensions'> & {
   extensions?: Record<string, unknown>;
 };
 
+/** @public */
 export interface NamespaceConfig {
   namespace: string;
   /** Null for vectorless namespaces in v0.3. */
@@ -215,11 +250,18 @@ export interface NamespaceConfig {
 
 // ─── Retrieval ────────────────────────────────────────────────────────────────
 
+/** @public */
 export type RetrievalMode = 'snapshot' | 'trajectory';
+/** @public */
 export type RetrievalStrategy = 'hybrid' | 'vector' | 'bm25';
+/** @public */
 export type QueryTextMode = 'phrase' | 'fts5';
 
-/** The pipeline steps a retrieval pass can report (debug hook + explain). */
+/**
+ * The pipeline steps a retrieval pass can report (debug hook + explain).
+ *
+ * @public
+ */
 export type RetrievalStep =
   | 'validate'
   | 'temporal-filter'
@@ -231,7 +273,11 @@ export type RetrievalStep =
   | 'graph-expand'
   | 'trajectory-expand';
 
-/** Per-step observability payload passed to `RetrievalDebug.onStep`. */
+/**
+ * Per-step observability payload passed to `RetrievalDebug.onStep`.
+ *
+ * @public
+ */
 export interface RetrievalStepInfo {
   /** Pipeline step this payload describes. */
   step: RetrievalStep;
@@ -247,10 +293,12 @@ export interface RetrievalStepInfo {
   applied?: boolean;
 }
 
+/** @public */
 export interface RetrievalDebug {
   onStep?: (step: RetrievalStep, info: RetrievalStepInfo) => void;
 }
 
+/** @public */
 export interface RetrievalQuery {
   namespace: string;
   /** Optional in v0.3; required when retrievalStrategy is 'vector' and no provider configured. */
@@ -325,6 +373,7 @@ export interface RetrievalQuery {
   signal?: AbortSignal;
 }
 
+/** @public */
 export interface RetrievedAssertion extends Assertion {
   /**
    * The value that determined this result's position: the reranker score when
@@ -360,13 +409,21 @@ export interface RetrievedAssertion extends Assertion {
   supersessionChain?: Assertion[];
 }
 
-/** A single non-fatal warning surfaced through a `RetrievalResult`. */
+/**
+ * A single non-fatal warning surfaced through a `RetrievalResult`.
+ *
+ * @public
+ */
 export interface RetrievalWarning {
   code: string;
   message: string;
 }
 
-/** Metadata envelope returned alongside retrieval results. */
+/**
+ * Metadata envelope returned alongside retrieval results.
+ *
+ * @public
+ */
 export interface RetrievalMeta {
   namespace: string;
   temporalAnchor: number;
@@ -394,12 +451,15 @@ export interface RetrievalMeta {
 /**
  * v0.3 retrieval envelope. `retrieve()` returns this shape; the bare-array
  * v0.2 return type is removed.
+ *
+ * @public
  */
 export interface RetrievalResult {
   results: RetrievedAssertion[];
   meta: RetrievalMeta;
 }
 
+/** @public */
 export interface RetrievalExplainStep {
   /** Pipeline step this entry describes. */
   step: RetrievalStep;
@@ -414,6 +474,7 @@ export interface RetrievalExplainStep {
   notes?: string[];
 }
 
+/** @public */
 export interface RetrievalExplainResult {
   query: RetrievalQuery;
   retrievalStrategy: RetrievalStrategy;
@@ -423,6 +484,7 @@ export interface RetrievalExplainResult {
   notes: string[];
 }
 
+/** @public */
 export interface ScoredCandidate {
   assertion: Assertion;
   /** Cosine distance from sqlite-vec; null when candidate came from BM25-only. */
@@ -433,6 +495,7 @@ export interface ScoredCandidate {
   position: number;
 }
 
+/** @public */
 export interface ScoringContext {
   temporalAnchor: number;
   /** validFrom range across all assertions in the namespace; both null
@@ -444,12 +507,14 @@ export interface ScoringContext {
   query: RetrievalQuery;
 }
 
+/** @public */
 export interface RerankCandidate {
   assertion: Assertion;
   firstStageScore: number;
   scoreComponents: RetrievedAssertion['scoreComponents'];
 }
 
+/** @public */
 export interface RerankingContext {
   query: RetrievalQuery;
   temporalAnchor: number;
@@ -461,9 +526,14 @@ export interface RerankingContext {
   signal?: AbortSignal;
 }
 
-/** Behaviour on reranker failure. See `RetrievalQuery.rerankFailureMode`. */
+/**
+ * Behaviour on reranker failure. See `RetrievalQuery.rerankFailureMode`.
+ *
+ * @public
+ */
 export type RerankFailureMode = 'throw' | 'fallback';
 
+/** @public */
 export interface IRetrievalReranker {
   /**
    * Return one finite score per candidate. Higher scores rank first; ties keep
@@ -472,8 +542,10 @@ export interface IRetrievalReranker {
   rerank(candidates: RerankCandidate[], context: RerankingContext): number[] | Promise<number[]>;
 }
 
+/** @public */
 export type TokenCounter = (text: string) => number;
 
+/** @public */
 export interface FormatterTokenOptions {
   /** Default 0.25 when no tokenCounter is supplied. */
   tokensPerChar?: number;
@@ -483,6 +555,7 @@ export interface FormatterTokenOptions {
 
 // ─── Context assembly ─────────────────────────────────────────────────────────
 
+/** @public */
 export interface ContextAssemblyOptions {
   namespace: string;
   queryEmbedding?: Float32Array | number[];
@@ -537,6 +610,7 @@ export interface ContextAssemblyOptions {
   signal?: AbortSignal;
 }
 
+/** @public */
 export interface AssembledContext {
   text: string;
   assertions: RetrievedAssertion[];
@@ -552,6 +626,7 @@ export interface AssembledContext {
   };
 }
 
+/** @public */
 export interface FormattedContext {
   text: string;
   tokenEstimate: number;
@@ -577,6 +652,8 @@ export interface FormattedContext {
  * `namespace` and the source ids as separate parameters, so this carries only
  * the traversal knobs. `maxDepth` is required here — the store resolves its
  * default before building this object.
+ *
+ * @public
  */
 export interface GraphAdapterTraversalOptions {
   temporalAnchor: number;
@@ -588,7 +665,11 @@ export interface GraphAdapterTraversalOptions {
   includeSuperseded?: boolean;
 }
 
-/** Public options for `store.getConnected()`. */
+/**
+ * Public options for `store.getConnected()`.
+ *
+ * @public
+ */
 export interface TraversalOptions {
   namespace: string;
   fromAssertionId: string;
@@ -600,7 +681,11 @@ export interface TraversalOptions {
   includeSuperseded?: boolean;
 }
 
-/** Public options for `store.findPath()`. */
+/**
+ * Public options for `store.findPath()`.
+ *
+ * @public
+ */
 export interface PathOptions {
   namespace: string;
   fromAssertionId: string;
@@ -613,7 +698,11 @@ export interface PathOptions {
   includeSuperseded?: boolean;
 }
 
-/** Public options for `store.getTemporalSnapshot()`. */
+/**
+ * Public options for `store.getTemporalSnapshot()`.
+ *
+ * @public
+ */
 export interface TemporalSnapshotOptions {
   namespace: string;
   atPosition: number;
@@ -624,6 +713,7 @@ export interface TemporalSnapshotOptions {
 
 // ─── Extension interfaces (contracts) ────────────────────────────────────────
 
+/** @public */
 export interface GraphQueryAdapter {
   findConnected(
     db: Database,
@@ -641,6 +731,7 @@ export interface GraphQueryAdapter {
   ): GraphAdapterLink[] | null;
 }
 
+/** @public */
 export interface IRetrievalScorer {
   /**
    * Batch scoring hook. The retrieval pipeline always scores the full candidate
@@ -651,21 +742,29 @@ export interface IRetrievalScorer {
   scoreBatch(candidates: ScoredCandidate[], context: ScoringContext): number[];
 }
 
-/** @deprecated Use `IRetrievalScorer`. */
+/**
+ * @deprecated Use `IRetrievalScorer`.
+ *
+ * @public
+ */
 export type RetrievalScorer = IRetrievalScorer;
 
+/** @public */
 export interface ContextFormatter {
   format(assertions: RetrievedAssertion[], options: ContextAssemblyOptions): FormattedContext;
 }
 
+/** @public */
 export interface AssertionValidator {
   validate(assertion: NormalizedNewAssertion): ValidationResult;
 }
 
+/** @public */
 export interface ConnectionVerifier {
   verify(db: Database, logger?: Logger): void;
 }
 
+/** @public */
 export interface RetrievalMiddleware {
   before?(query: RetrievalQuery): RetrievalQuery;
   after?(results: RetrievedAssertion[], query: RetrievalQuery): RetrievedAssertion[];
@@ -675,11 +774,13 @@ export interface RetrievalMiddleware {
 
 // ─── Embedding provider ──────────────────────────────────────────────────────
 
+/** @public */
 export interface EmbedOptions {
   signal?: AbortSignal;
   purpose?: 'assertion' | 'query' | 'reindex';
 }
 
+/** @public */
 export interface EmbeddingProvider {
   readonly name: string;
   readonly dimension: number;
@@ -688,6 +789,7 @@ export interface EmbeddingProvider {
 
 // ─── Indexing ────────────────────────────────────────────────────────────────
 
+/** @public */
 export interface IndexBatchItem {
   assertionId: string;
   /** Optional pre-computed embedding. Required if no EmbeddingProvider is
@@ -695,6 +797,7 @@ export interface IndexBatchItem {
   embedding?: Float32Array | number[];
 }
 
+/** @public */
 export interface IndexBatchOptions {
   /** Default 'fail-fast'. */
   onProviderError?: 'fail-fast' | 'skip';
@@ -703,12 +806,14 @@ export interface IndexBatchOptions {
   signal?: AbortSignal;
 }
 
+/** @public */
 export interface IndexBatchSkipped {
   assertionId: string;
   reason: string;
   errorCode?: string;
 }
 
+/** @public */
 export interface IndexBatchResult {
   indexed: number;
   skipped: IndexBatchSkipped[];
@@ -716,6 +821,7 @@ export interface IndexBatchResult {
 
 // ─── Reindex / rebuild FTS ──────────────────────────────────────────────────
 
+/** @public */
 export interface ReindexOptions {
   /** Default 'staging-swap'. */
   strategy?: 'staging-swap' | 'in-place';
@@ -736,6 +842,7 @@ export interface ReindexOptions {
   includeSuperseded?: boolean;
 }
 
+/** @public */
 export interface ReindexResult {
   reindexed: number;
   skipped: IndexBatchSkipped[];
@@ -743,12 +850,14 @@ export interface ReindexResult {
   durationMs: number;
 }
 
+/** @public */
 export interface RebuildFtsOptions {
   tokenizer?: FTS5TokenizerConfig;
   batchSize?: number;
   signal?: AbortSignal;
 }
 
+/** @public */
 export interface RebuildFtsResult {
   reindexedRows: number;
   newTokenizer: FTS5TokenizerConfig;
@@ -757,8 +866,10 @@ export interface RebuildFtsResult {
 
 // ─── Schema extensions ────────────────────────────────────────────────────────
 
+/** @public */
 export type LibraryTable = 'trageti_assertions' | 'trageti_episodes' | 'trageti_links';
 
+/** @public */
 export interface ColumnExtension {
   table: LibraryTable;
   /** Must not start with 'trageti_' or shadow any library column. */
@@ -769,6 +880,7 @@ export interface ColumnExtension {
   description?: string;
 }
 
+/** @public */
 export interface TableExtension {
   /** Must not start with 'trageti_'. */
   tableName: string;
@@ -789,6 +901,7 @@ export interface TableExtension {
   description?: string;
 }
 
+/** @public */
 export interface SchemaExtensions {
   columns?: ColumnExtension[];
   tables?: TableExtension[];
@@ -796,6 +909,7 @@ export interface SchemaExtensions {
 
 // ─── Migrations ───────────────────────────────────────────────────────────────
 
+/** @public */
 export interface Migration {
   version: number;
   description: string;
@@ -806,6 +920,7 @@ export interface Migration {
   up: (db: Database) => void;
 }
 
+/** @public */
 export interface MigrationDescriptor {
   version: number;
   name: string;
@@ -818,6 +933,7 @@ export interface MigrationDescriptor {
 
 // ─── FTS5 tokenizer ───────────────────────────────────────────────────────────
 
+/** @public */
 export interface FTS5TokenizerConfig {
   tokenizer: string;
   tokenizerArgs?: string[];
@@ -829,6 +945,7 @@ export interface FTS5TokenizerConfig {
 
 // ─── Init options ─────────────────────────────────────────────────────────────
 
+/** @public */
 export interface ValidationOptions {
   /** When true, writing a citation with null excerpt fails validation. When
    *  false (default), it emits TRGT_CITATION_EXCERPT_MISSING and proceeds. */
@@ -844,12 +961,21 @@ export interface ValidationOptions {
   idPolicy?: IdPolicy;
 }
 
-/** See `ValidationOptions.idPolicy`. */
+/**
+ * See `ValidationOptions.idPolicy`.
+ *
+ * @public
+ */
 export type IdPolicy = 'none' | 'namespace-prefix';
 
-/** See `TragetiStoreOptions.crossNamespaceLinks`. */
+/**
+ * See `TragetiStoreOptions.crossNamespaceLinks`.
+ *
+ * @public
+ */
 export type CrossNamespaceLinkPolicy = 'warn' | 'reject';
 
+/** @public */
 export interface TragetiStoreOptions {
   namespace: string;
   /** v0.3: optional. Omitting it registers the namespace as vectorless
@@ -897,6 +1023,7 @@ export interface TragetiStoreOptions {
   validation?: ValidationOptions;
 }
 
+/** @public */
 export interface CreateStoreOptions extends TragetiStoreOptions {
   /** Filename to open a new better-sqlite3 database, OR an existing Database
    *  instance to wrap. */
@@ -933,9 +1060,13 @@ export interface CreateStoreOptions extends TragetiStoreOptions {
 
 /** Re-export of better-sqlite3's constructor options, so callers can pass
  *  strongly-typed forwarding options without importing better-sqlite3
- *  types directly. */
+ *  types directly.
+ *
+ * @public
+ */
 export type BetterSqlite3Options = BetterSqlite3ConstructorOptions;
 
+/** @public */
 export interface PrepareDatabaseOptions {
   /** Default true. */
   loadSqliteVec?: boolean;
@@ -955,6 +1086,8 @@ export interface PrepareDatabaseOptions {
  * both. When both are supplied, `embeddingProvider.dimension` MUST match
  * `embeddingDimension`. When only a provider is supplied, the provider's
  * dimension becomes the namespace dimension.
+ *
+ * @public
  */
 export type UpgradeNamespaceToVectorOptions =
   | {
@@ -970,6 +1103,7 @@ export type UpgradeNamespaceToVectorOptions =
       embeddingDimension?: never;
     };
 
+/** @public */
 export interface InitNamespaceOptions {
   /** Embedding dimension. Omit for a vectorless namespace. On reopen of an
    *  existing vector-configured namespace, a mismatching value throws
@@ -981,11 +1115,13 @@ export interface InitNamespaceOptions {
   config?: Record<string, unknown>;
 }
 
+/** @public */
 export interface IndexingStateOptions {
   /** Default false. Include superseded assertions in indexing-state checks. */
   includeSuperseded?: boolean;
 }
 
+/** @public */
 export interface DeleteNamespaceOptions {
   /**
    * Required when extension tables that hold per-namespace rows exist: tables
@@ -995,7 +1131,11 @@ export interface DeleteNamespaceOptions {
   cascade?: boolean;
 }
 
-/** What `deleteNamespace()` removed. Counts only; never content. */
+/**
+ * What `deleteNamespace()` removed. Counts only; never content.
+ *
+ * @public
+ */
 export interface DeleteNamespaceResult {
   namespace: string;
   deleted: {
@@ -1015,6 +1155,7 @@ export interface DeleteNamespaceResult {
   physicalCleanupPending: boolean;
 }
 
+/** @public */
 export interface PurgeErasedDataOptions {
   /**
    * Also rebuild the database file with `VACUUM`. Needed only to scrub
@@ -1026,7 +1167,11 @@ export interface PurgeErasedDataOptions {
   vacuum?: boolean;
 }
 
-/** Outcome of `purgeErasedData()`. */
+/**
+ * Outcome of `purgeErasedData()`.
+ *
+ * @public
+ */
 export interface PurgeErasedDataResult {
   /** The full-text index was merged, dropping the entries of deleted rows. */
   fullTextOptimized: boolean;
@@ -1050,6 +1195,7 @@ export interface PurgeErasedDataResult {
 
 // ─── Stats ────────────────────────────────────────────────────────────────────
 
+/** @public */
 export interface NamespaceStats {
   namespace: string;
   /** Null for vectorless namespaces. */
@@ -1068,6 +1214,7 @@ export interface NamespaceStats {
 
 // ─── Validation ───────────────────────────────────────────────────────────────
 
+/** @public */
 export interface ValidationResult {
   valid: boolean;
   errors: string[];

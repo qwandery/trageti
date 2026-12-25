@@ -8,12 +8,15 @@ import { createHash } from 'node:crypto';
  *
  * Spec §979: emits TRGT_MOCK_PROVIDER_NON_PRODUCTION exactly once per process
  * when used outside `NODE_ENV === 'test'`.
+ *
+ * @public
  */
 export interface MockEmbeddingProviderOptions {
   /** Embedding dimension to produce. Default 384. */
   dimension?: number;
 }
 
+/** @public */
 export class MockEmbeddingProvider implements EmbeddingProvider {
   readonly name = 'mock';
   readonly dimension: number;

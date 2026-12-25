@@ -1,5 +1,6 @@
 import type { NewAssertionCitation } from './types.js';
 
+/** @public */
 export interface SelfCitationInput {
   assertionId: string;
   episodeId: string;
@@ -14,6 +15,8 @@ export interface SelfCitationInput {
 /**
  * Build a minimal provenance citation for single-assertion ingest. This helper
  * keeps citation enforcement intact while avoiding hand-authored boilerplate.
+ *
+ * @public
  */
 export function selfCitation(input: SelfCitationInput): NewAssertionCitation {
   const citation: NewAssertionCitation = {
