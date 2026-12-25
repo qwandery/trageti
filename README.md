@@ -282,6 +282,20 @@ integer not less than `limit`, so that every returned result has been
 reranked; otherwise retrieval throws
 `RETRIEVAL_INVALID_RERANK_CANDIDATE_LIMIT`.
 
+A reranker usually calls a model, so bound it:
+
+- `rerankTimeoutMs` (store or query level) sets a deadline. The reranker
+  receives an `AbortSignal` that aborts at the deadline or when the caller's
+  `signal` aborts. A reranker that ignores the signal is still abandoned at
+  the deadline, and its late result is discarded. A timeout throws
+  `RERANKER_TIMEOUT`.
+- `rerankFailureMode: 'throw' | 'fallback'` (default `'throw'`) chooses what a
+  reranker failure does. With `'fallback'`, a thrown error, a timeout or an
+  invalid score list returns the first-stage order instead, adds a
+  `TRGT_RERANKER_FALLBACK` warning to `meta.warnings` and logs it. A
+  cancellation by the caller always rejects.
+- `meta.rerankApplied` reports whether a reranker scored the returned results.
+
 ### Query text modes
 
 - `phrase` (default) — user input is wrapped as a literal FTS5 phrase;

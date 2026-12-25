@@ -11,6 +11,8 @@ import type {
   ScoredCandidate,
   IRetrievalReranker,
   RerankCandidate,
+  RerankFailureMode,
+  RerankingContext,
   QueryTextMode,
   RetrievalStrategy,
   RetrievalStep,
@@ -42,6 +44,8 @@ interface RetrieveContext {
   getDimension: (namespace: string) => number | null;
   globalScorer: IRetrievalScorer;
   globalReranker?: IRetrievalReranker;
+  globalRerankTimeoutMs?: number;
+  globalRerankFailureMode?: RerankFailureMode;
   globalMiddleware: readonly RetrievalMiddleware[];
   graphAdapter: GraphQueryAdapter;
   logger: Logger;
@@ -92,6 +96,7 @@ interface Step3Row {
 const RETRIEVAL_STRATEGIES = ['hybrid', 'vector', 'bm25'] as const;
 const RETRIEVAL_MODES = ['snapshot', 'trajectory'] as const;
 const QUERY_TEXT_MODES = ['phrase', 'fts5'] as const;
+const RERANK_FAILURE_MODES = ['throw', 'fallback'] as const;
 
 export function validateRetrievalQuery(query: RetrievalQuery): void {
   const limit = query.limit ?? DEFAULT_RETRIEVAL_LIMIT;
@@ -128,6 +133,15 @@ export function validateRetrievalQuery(query: RetrievalQuery): void {
         `rerankCandidateLimit (${String(query.rerankCandidateLimit)}) must be >= limit (${String(limit)})`,
       );
     }
+  }
+
+  if (query.rerankTimeoutMs !== undefined) {
+    const err = positiveIntegerOptionError(query.rerankTimeoutMs, 'rerankTimeoutMs');
+    if (err) throw new RetrievalInputError(ErrorCode.RETRIEVAL_INVALID_RERANK_OPTION, err);
+  }
+  if (query.rerankFailureMode !== undefined) {
+    const err = literalOptionError(query.rerankFailureMode, 'rerankFailureMode', RERANK_FAILURE_MODES);
+    if (err) throw new RetrievalInputError(ErrorCode.RETRIEVAL_INVALID_RERANK_OPTION, err);
   }
 
   const tw = query.temporalWindow;
@@ -200,7 +214,13 @@ function buildMeta(
   limit: number,
   strategy: RetrievalStrategy,
   queryTextMode: QueryTextMode | null,
-  opts: { candidateCount: number; matchedCount: number; vectorApplied: boolean; bm25Applied: boolean },
+  opts: {
+    candidateCount: number;
+    matchedCount: number;
+    vectorApplied: boolean;
+    bm25Applied: boolean;
+    rerankApplied?: boolean;
+  },
 ): RetrievalMeta {
   return {
     namespace: query.namespace,
@@ -212,8 +232,51 @@ function buildMeta(
     vectorApplied: opts.vectorApplied,
     bm25Applied: opts.bm25Applied,
     queryTextMode,
+    rerankApplied: opts.rerankApplied ?? false,
     warnings: [],
   };
+}
+
+/** Internal marker for a reranker call abandoned at its deadline. */
+class RerankTimeoutError extends Error {}
+
+/**
+ * Call the reranker under an optional deadline.
+ *
+ * The reranker receives a signal that aborts on the caller's signal or at the
+ * deadline. A reranker that ignores the signal is still abandoned at the
+ * deadline: the returned promise rejects with `RerankTimeoutError` and the
+ * late result (or late rejection) is discarded.
+ */
+async function callReranker(
+  reranker: IRetrievalReranker,
+  inputs: RerankCandidate[],
+  context: Omit<RerankingContext, 'signal'>,
+  callerSignal: AbortSignal | undefined,
+  timeoutMs: number | undefined,
+): Promise<number[]> {
+  if (timeoutMs === undefined) {
+    return reranker.rerank(inputs, { ...context, ...(callerSignal !== undefined && { signal: callerSignal }) });
+  }
+  const deadline = new AbortController();
+  const signal = callerSignal ? AbortSignal.any([callerSignal, deadline.signal]) : deadline.signal;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      deadline.abort();
+      reject(new RerankTimeoutError());
+    }, timeoutMs);
+  });
+  // Promise.resolve().then() also turns a synchronous throw into a rejection.
+  const call = Promise.resolve().then(() => reranker.rerank(inputs, { ...context, signal }));
+  // After a timeout nobody awaits `call`; keep its late rejection from
+  // surfacing as an unhandled rejection.
+  call.catch(() => undefined);
+  try {
+    return await Promise.race([call, timedOut]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function retrieveCore(db: Database, ctx: RetrieveContext, query: RetrievalQuery): Promise<RetrievalResult> {
@@ -506,6 +569,8 @@ async function retrieveCore(db: Database, ctx: RetrieveContext, query: Retrieval
   ranked.sort(byScoreThenTuple);
 
   const reranker = query.reranker === null ? undefined : (query.reranker ?? ctx.globalReranker);
+  let rerankApplied = false;
+  let rerankFallbackCode: string | null = null;
   const rerankCount = reranker
     ? Math.min(query.rerankCandidateLimit ?? limit * OVERSAMPLE_MULTIPLIER, ranked.length)
     : 0;
@@ -520,47 +585,68 @@ async function retrieveCore(db: Database, ctx: RetrieveContext, query: Retrieval
         position: c.candidate.assertion.validFrom,
       },
     }));
-    let rerankScores: number[];
+    const failureMode = query.rerankFailureMode ?? ctx.globalRerankFailureMode ?? 'throw';
+    const timeoutMs = query.rerankTimeoutMs ?? ctx.globalRerankTimeoutMs;
     try {
-      rerankScores = await reranker.rerank(rerankInputs, {
-        query,
-        temporalAnchor: query.temporalAnchor,
-        limit,
-        ...(query.signal !== undefined && { signal: query.signal }),
-      });
-    } catch (err) {
-      throw new RetrievalInputError(ErrorCode.RERANKER_ERROR, `IRetrievalReranker.rerank failed: ${errorCodeOf(err)}`);
-    }
-    if (rerankScores.length !== rerankPool.length) {
-      throw new RetrievalInputError(
-        ErrorCode.RERANKER_BATCH_LENGTH_MISMATCH,
-        `IRetrievalReranker.rerank returned ${String(rerankScores.length)} scores for ${String(rerankPool.length)} candidates`,
-      );
-    }
-    for (const s of rerankScores) {
-      if (!Number.isFinite(s)) {
+      let rerankScores: number[];
+      try {
+        rerankScores = await callReranker(
+          reranker,
+          rerankInputs,
+          { query, temporalAnchor: query.temporalAnchor, limit },
+          query.signal,
+          timeoutMs,
+        );
+      } catch (err) {
+        if (err instanceof RerankTimeoutError) {
+          throw new RetrievalInputError(
+            ErrorCode.RERANKER_TIMEOUT,
+            `IRetrievalReranker.rerank did not finish within rerankTimeoutMs (${String(timeoutMs)} ms)`,
+          );
+        }
         throw new RetrievalInputError(
-          ErrorCode.RERANKER_INVALID_OUTPUT,
-          `IRetrievalReranker produced a non-finite score (${String(s)})`,
+          ErrorCode.RERANKER_ERROR,
+          `IRetrievalReranker.rerank failed: ${errorCodeOf(err)}`,
         );
       }
+      if (rerankScores.length !== rerankPool.length) {
+        throw new RetrievalInputError(
+          ErrorCode.RERANKER_BATCH_LENGTH_MISMATCH,
+          `IRetrievalReranker.rerank returned ${String(rerankScores.length)} scores for ${String(rerankPool.length)} candidates`,
+        );
+      }
+      for (const s of rerankScores) {
+        if (!Number.isFinite(s)) {
+          throw new RetrievalInputError(
+            ErrorCode.RERANKER_INVALID_OUTPUT,
+            `IRetrievalReranker produced a non-finite score (${String(s)})`,
+          );
+        }
+      }
+      // The reranker score becomes the ordering score. Ties fall under the same
+      // determinism tuple as the first stage (validFrom DESC, createdAt ASC,
+      // id ASC), so reranked output is reproducible.
+      const rerankedPool: RankedCandidate[] = rerankPool.map((c, i) => {
+        const rerankScore = rerankScores[i] ?? 0;
+        return { ...c, score: rerankScore, rerankScore };
+      });
+      rerankedPool.sort(byScoreThenTuple);
+      // Validation guarantees the pool covers `limit`, so every returned result
+      // comes from the reranked pool. Candidates beyond the pool are dropped
+      // from `ranked` rather than left behind with first-stage scores.
+      ranked.length = 0;
+      ranked.push(...rerankedPool);
+      rerankApplied = true;
+    } catch (err) {
+      // Fallback keeps the first-stage order in `ranked`. A caller that
+      // cancelled the retrieval gets the error, never a fallback result.
+      if (failureMode !== 'fallback' || query.signal?.aborted === true) throw err;
+      rerankFallbackCode = errorCodeOf(err);
+      ctx.logger.warn('TRGT_RERANKER_FALLBACK', { namespace: query.namespace, errorCode: rerankFallbackCode });
     }
-    // The reranker score becomes the ordering score. Ties fall under the same
-    // determinism tuple as the first stage (validFrom DESC, createdAt ASC,
-    // id ASC), so reranked output is reproducible.
-    const rerankedPool: RankedCandidate[] = rerankPool.map((c, i) => {
-      const rerankScore = rerankScores[i] ?? 0;
-      return { ...c, score: rerankScore, rerankScore };
-    });
-    rerankedPool.sort(byScoreThenTuple);
-    // Validation guarantees the pool covers `limit`, so every returned result
-    // comes from the reranked pool. Candidates beyond the pool are dropped
-    // from `ranked` rather than left behind with first-stage scores.
-    ranked.length = 0;
-    ranked.push(...rerankedPool);
   }
   debugStep(query, ctx.logger, 'rerank', {
-    applied: rerankCount > 0,
+    applied: rerankApplied,
     candidateCount: rerankCount,
     tookMs: sinceStep(),
   });
@@ -651,15 +737,20 @@ async function retrieveCore(db: Database, ctx: RetrieveContext, query: Retrieval
     tookMs: sinceStep(),
   });
 
-  return withVectorWarning({
-    results,
-    meta: buildMeta(query, limit, strategy, metaQueryTextMode, {
-      candidateCount: candidates.length,
-      matchedCount: temporalCandidateCount,
-      vectorApplied: vectorCanRun && step2Rows.length > 0,
-      bm25Applied: applyBm25 && bm25Map.size > 0,
-    }),
+  const meta = buildMeta(query, limit, strategy, metaQueryTextMode, {
+    candidateCount: candidates.length,
+    matchedCount: temporalCandidateCount,
+    vectorApplied: vectorCanRun && step2Rows.length > 0,
+    bm25Applied: applyBm25 && bm25Map.size > 0,
+    rerankApplied,
   });
+  if (rerankFallbackCode !== null) {
+    meta.warnings.push({
+      code: 'TRGT_RERANKER_FALLBACK',
+      message: `reranker failed (${rerankFallbackCode}); results are in first-stage order`,
+    });
+  }
+  return withVectorWarning({ results, meta });
 }
 
 function runStep1(db: Database, query: RetrievalQuery): Step1Row[] {

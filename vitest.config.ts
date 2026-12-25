@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 
 export default defineConfig({
   resolve: {
@@ -9,6 +9,9 @@ export default defineConfig({
   },
   test: {
     globals: false,
+    // Agent tooling keeps git worktrees (full copies of the repository) under
+    // .claude/. Their test files must not run as part of this checkout.
+    exclude: [...configDefaults.exclude, '.claude/**'],
     pool: 'forks',
     poolOptions: {
       forks: {

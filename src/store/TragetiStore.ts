@@ -238,6 +238,8 @@ export class TragetiStore {
       graphAdapter: options.graphAdapter ?? new CTEGraphAdapter(),
       scorer: options.scorer ?? new RRFScorer(),
       reranker: options.reranker,
+      rerankTimeoutMs: options.rerankTimeoutMs,
+      rerankFailureMode: options.rerankFailureMode,
       defaultFormatter: options.defaultFormatter ?? new ProseFormatter(),
       validators: options.validators ?? [],
       connectionVerifier: options.connectionVerifier ?? new DefaultConnectionVerifier(),
@@ -255,6 +257,19 @@ export class TragetiStore {
       metrics: options.metrics,
       validation: options.validation,
     } as typeof this.options;
+    const optionErrors: string[] = [];
+    if (
+      options.rerankTimeoutMs !== undefined &&
+      !(Number.isInteger(options.rerankTimeoutMs) && options.rerankTimeoutMs > 0)
+    ) {
+      optionErrors.push(`rerankTimeoutMs must be a positive integer, got ${String(options.rerankTimeoutMs)}`);
+    }
+    // Runtime check for callers without type checking (plain JavaScript hosts).
+    const failureModes: readonly string[] = ['throw', 'fallback'];
+    if (options.rerankFailureMode !== undefined && !failureModes.includes(options.rerankFailureMode)) {
+      optionErrors.push(`rerankFailureMode must be 'throw' or 'fallback', got ${options.rerankFailureMode}`);
+    }
+    if (optionErrors.length > 0) throw new ValidationError(optionErrors, 'TragetiStoreOptions');
     this.closeDatabaseOnStoreClose = internal.closeDatabaseOnStoreClose ?? false;
     this.fts5TokenizerExplicit = options.fts5Tokenizer !== undefined;
   }
@@ -964,6 +979,10 @@ export class TragetiStore {
           getDimension: (ns) => this.namespaceRepo.get(ns)?.embeddingDimension ?? null,
           globalScorer: this.options.scorer,
           ...(this.options.reranker !== undefined && { globalReranker: this.options.reranker }),
+          ...(this.options.rerankTimeoutMs !== undefined && { globalRerankTimeoutMs: this.options.rerankTimeoutMs }),
+          ...(this.options.rerankFailureMode !== undefined && {
+            globalRerankFailureMode: this.options.rerankFailureMode,
+          }),
           globalMiddleware: this.options.middleware,
           graphAdapter: this.options.graphAdapter,
           logger: this.options.logger,

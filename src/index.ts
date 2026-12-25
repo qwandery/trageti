@@ -72,6 +72,7 @@ export type {
   GraphQueryAdapter,
   IRetrievalScorer,
   IRetrievalReranker,
+  RerankFailureMode,
   // eslint-disable-next-line @typescript-eslint/no-deprecated -- deliberate public back-compat alias
   RetrievalScorer,
   TokenCounter,

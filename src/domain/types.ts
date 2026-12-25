@@ -253,6 +253,22 @@ export interface RetrievalQuery {
    * otherwise retrieval throws `RETRIEVAL_INVALID_RERANK_CANDIDATE_LIMIT`.
    */
   rerankCandidateLimit?: number;
+  /**
+   * Deadline for the reranker call, in milliseconds (positive integer).
+   * Overrides the store-level value. At the deadline the reranker's
+   * `AbortSignal` aborts, the call is abandoned and a late result is
+   * discarded, even if the reranker ignores the signal. No default: without
+   * a value the reranker is bounded only by the caller's `signal`.
+   */
+  rerankTimeoutMs?: number;
+  /**
+   * What a reranker failure does (thrown error, timeout or invalid output).
+   * `'throw'` (default) rejects the retrieval. `'fallback'` returns the
+   * first-stage order, adds a `TRGT_RERANKER_FALLBACK` warning to
+   * `meta.warnings` and sets `meta.rerankApplied` to `false`. Cancellation by
+   * the caller's `signal` always rejects. Overrides the store-level value.
+   */
+  rerankFailureMode?: RerankFailureMode;
   middleware?: RetrievalMiddleware[];
   debug?: RetrievalDebug;
   /** Optional cancellation signal for provider-derived query embeddings. */
@@ -314,6 +330,12 @@ export interface RetrievalMeta {
   bm25Applied: boolean;
   /** Effective query-text mode, or `null` when the call carried no queryText. */
   queryTextMode: QueryTextMode | null;
+  /**
+   * True when a reranker scored the returned results. False when no reranker
+   * was configured, when it had no candidates, or when it failed under
+   * `rerankFailureMode: 'fallback'`.
+   */
+  rerankApplied: boolean;
   /** Wall-clock duration of the retrieval call, in milliseconds. */
   tookMs?: number;
   warnings: RetrievalWarning[];
@@ -382,8 +404,15 @@ export interface RerankingContext {
   query: RetrievalQuery;
   temporalAnchor: number;
   limit: number;
+  /**
+   * Aborts when the caller's `signal` aborts or when `rerankTimeoutMs`
+   * elapses. Present whenever either is configured.
+   */
   signal?: AbortSignal;
 }
+
+/** Behaviour on reranker failure. See `RetrievalQuery.rerankFailureMode`. */
+export type RerankFailureMode = 'throw' | 'fallback';
 
 export interface IRetrievalReranker {
   /**
@@ -427,6 +456,10 @@ export interface ContextAssemblyOptions {
   scorer?: IRetrievalScorer;
   reranker?: IRetrievalReranker | null;
   rerankCandidateLimit?: number;
+  /** See `RetrievalQuery.rerankTimeoutMs`. */
+  rerankTimeoutMs?: number;
+  /** See `RetrievalQuery.rerankFailureMode`. */
+  rerankFailureMode?: RerankFailureMode;
   middleware?: RetrievalMiddleware[];
   /**
    * Retrieve this many assertions before formatter truncation. A number is an
@@ -753,6 +786,10 @@ export interface TragetiStoreOptions {
   graphAdapter?: GraphQueryAdapter;
   scorer?: IRetrievalScorer;
   reranker?: IRetrievalReranker;
+  /** Store-level default for `RetrievalQuery.rerankTimeoutMs`. */
+  rerankTimeoutMs?: number;
+  /** Store-level default for `RetrievalQuery.rerankFailureMode`. Default `'throw'`. */
+  rerankFailureMode?: RerankFailureMode;
   defaultFormatter?: ContextFormatter;
   validators?: AssertionValidator[];
   connectionVerifier?: ConnectionVerifier;
