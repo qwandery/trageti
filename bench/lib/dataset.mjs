@@ -12,9 +12,14 @@ export const SIZES = { '1k': 1_000, '10k': 10_000, '100k': 100_000, '1m': 1_000_
 export const ASSERTIONS_PER_EPISODE = 20;
 /**
  * Every fifth slot in an episode supersedes the same slot of the previous
- * episode, so each such slot forms a supersession chain across all episodes.
+ * episode, so each such slot forms supersession chains of up to MAX_CHAIN_LENGTH versions.
  */
 export const SUPERSESSION_EVERY = 5;
+/**
+ * A chain restarts every this many episodes, so no chain is longer than this.
+ * trageti refuses to walk a chain deeper than 1000 versions.
+ */
+export const MAX_CHAIN_LENGTH = 50;
 export const TOPIC_COUNT = 64;
 
 const WORDS = [
@@ -125,7 +130,7 @@ export function createDataset({ size, dimension = 384, seed = 20261225 }) {
     const assertions = [];
     for (let k = 0; k < count; k++) {
       const index = first + k;
-      const supersedes = episodeIndex > 0 && k % SUPERSESSION_EVERY === 0;
+      const supersedes = episodeIndex % MAX_CHAIN_LENGTH !== 0 && k % SUPERSESSION_EVERY === 0;
       const text = content(index);
       assertions.push({
         id: `a-${String(index)}`,
@@ -158,7 +163,10 @@ export function createDataset({ size, dimension = 384, seed = 20261225 }) {
   /** Whether assertion `index` was superseded by the same slot of the next episode. */
   function isSuperseded(index) {
     const k = index % ASSERTIONS_PER_EPISODE;
-    return k % SUPERSESSION_EVERY === 0 && index + ASSERTIONS_PER_EPISODE < size;
+    const nextEpisode = Math.floor(index / ASSERTIONS_PER_EPISODE) + 1;
+    return (
+      k % SUPERSESSION_EVERY === 0 && index + ASSERTIONS_PER_EPISODE < size && nextEpisode % MAX_CHAIN_LENGTH !== 0
+    );
   }
 
   /** `count` deterministic queries: a topic word and a vector near that topic. */

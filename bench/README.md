@@ -12,7 +12,7 @@ Options: `--size 1k|10k|100k|1m`, `--dimension` (default 384), `--queries` (defa
 
 ## The dataset
 
-`bench/lib/dataset.mjs` generates episodes of 20 assertions, each with a citation and a vector. Vectors cluster around 64 topics. Every fifth slot of an episode supersedes the same slot of the previous episode, so those slots form supersession chains across the whole dataset. The same seed, size and dimension always give the same data; the results record a fingerprint of it.
+`bench/lib/dataset.mjs` generates episodes of 20 assertions, each with a citation and a vector. Vectors cluster around 64 topics. Every fifth slot of an episode supersedes the same slot of the previous episode, so those slots form supersession chains. A chain restarts every 50 episodes, because trageti refuses to walk a chain deeper than 1000 versions (`SUPERSESSION_DEPTH_EXCEEDED`). The same seed, size and dimension always give the same data; the results record a fingerprint of it.
 
 ## What is measured
 

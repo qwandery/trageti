@@ -367,11 +367,18 @@ export class AssertionRepository {
   }
 }
 
+/** A batch scope is a comma-separated ID list; keep the message to a readable length. */
+function boundedScope(scope: string): string {
+  const ids = scope.split(',');
+  const shown = 5;
+  return ids.length <= shown ? scope : `${ids.slice(0, shown).join(',')} and ${String(ids.length - shown)} more`;
+}
+
 function assertSupersessionDepth(scope: string, rows: Array<AssertionRow & { _depth?: number }>): void {
   if (rows.some((row) => (row._depth ?? 0) >= MAX_SUPERSESSION_DEPTH && row.supersedes_id !== null)) {
     throw new TragetiError(
       ErrorCode.SUPERSESSION_DEPTH_EXCEEDED,
-      `Supersession traversal exceeded maximum depth ${String(MAX_SUPERSESSION_DEPTH)} for "${scope}"`,
+      `Supersession traversal exceeded maximum depth ${String(MAX_SUPERSESSION_DEPTH)} for "${boundedScope(scope)}"`,
     );
   }
 }

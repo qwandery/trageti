@@ -13,11 +13,11 @@
   "metrics": {
     "recallAt10": {
       "bm25": 1,
-      "vector": 0.432,
-      "hybrid": 0.49,
-      "trajectory": 0.49,
+      "vector": 0.428,
+      "hybrid": 0.488,
+      "trajectory": 0.488,
       "vectorVsCosineOracle": 1
     },
-    "dbSizeBytes": 37158912
+    "dbSizeBytes": 37154816
   }
 }

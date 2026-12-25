@@ -270,6 +270,19 @@ describe('SUPERSESSION_DEPTH_EXCEEDED', () => {
     });
     await store.close();
   });
+
+  it('the message names at most five assertions however many are in the batch', async () => {
+    const store = await chainStore(1002);
+    for (let i = 0; i < 8; i++) await store.writeAssertion(assertion(`extra-${String(i)}`, { validFrom: 1 }));
+    const error = await store.retrieve({ ...trajectory, limit: 9 }).then(
+      () => null,
+      (err: unknown) => err as Error,
+    );
+    expect(error).toMatchObject({ code: ErrorCode.SUPERSESSION_DEPTH_EXCEEDED });
+    expect(error?.message).toMatch(/ and 4 more"$/);
+    expect(error?.message.length).toBeLessThan(200);
+    await store.close();
+  });
 });
 
 describe('metric names', () => {
