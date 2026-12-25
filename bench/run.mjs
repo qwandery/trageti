@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Benchmark runner (TRG-T4-002).
 //
-//   node bench/run.mjs --size 10k [--dimension 384] [--queries 50] [--out results.json] [--keep-db]
+//   node bench/run.mjs --size 10k [--dimension 384] [--queries 50] [--pool N] [--out results.json] [--keep-db]
 //
 // Builds a deterministic dataset in a temporary database using the built
 // package (run `npm run build` first) and records, per retrieval strategy:
@@ -38,6 +38,8 @@ function parseArgs(argv) {
     size,
     dimension: Number(value('--dimension', '384')),
     queryCount: Number(value('--queries', '50')),
+    // candidatePoolSize for the measured queries; unset uses the library default (limit * 3).
+    pool: value('--pool', null) === null ? null : Number(value('--pool', null)),
     out: value('--out', null),
     keepDb: argv.includes('--keep-db'),
   };
@@ -116,13 +118,18 @@ async function main() {
   metrics.recallAt10 = {};
   for (const [name, build] of Object.entries(strategies)) {
     const base = (q) => ({ namespace: NAMESPACE, temporalAnchor: anchor, ...build(q) });
+    const measured = (q) => ({
+      ...base(q),
+      limit: TOP_K,
+      ...(options.pool !== null && { candidatePoolSize: options.pool }),
+    });
     // Warm-up, not measured.
-    for (const q of queries.slice(0, 3)) await store.retrieve({ ...base(q), limit: TOP_K });
+    for (const q of queries.slice(0, 3)) await store.retrieve(measured(q));
     const timings = [];
     let recall = 0;
     for (const q of queries) {
       const t0 = performance.now();
-      const top = await store.retrieve({ ...base(q), limit: TOP_K });
+      const top = await store.retrieve(measured(q));
       timings.push(performance.now() - t0);
       // Exhaustive oracle: no candidate is cut off before scoring. The reranker
       // stub depends on candidate order, so its oracle is the plain hybrid one.
@@ -194,6 +201,7 @@ async function main() {
     schema: 1,
     dataset: dataset.manifest(),
     environment: { node: process.version, platform: process.platform, arch: process.arch },
+    options: { candidatePoolSize: options.pool },
     counts: {
       assertions: stats.assertionCount,
       indexed: stats.indexedCount,

@@ -3,7 +3,7 @@ id: TRG-GUIDE-MIGRATION-1.0
 title: Migrating to the trageti 1.0 line
 status: draft
 owner: trageti maintainers
-version: 0.1.0
+version: 0.2.0
 last-reviewed: 2026-12-25
 supersedes: []
 ---
@@ -20,7 +20,7 @@ No database migration is needed for any of these: the on-disk schema is unchange
 | --------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | Node 22 or later is required (`engines.node >=22.0.0`).                                                               | Install warns or fails on Node 18 or 20.                                    | Upgrade Node. Node 18 and 20 are past end-of-life.                                                                                    |
 | `better-sqlite3` is an optional peer, with floor `>=11.0.0`. It is loaded only when trageti opens a database by path. | Opening by path throws `MissingPeerDependencyError` if it is not installed. | Install `better-sqlite3`, or open the database yourself (for example with a drop-in fork under an npm alias) and pass the connection. |
-| The `sqlite-vec` peer range is `^0.1.6`.                                                                              | A newer 0.2 line produces a peer warning.                                   | Stay on the tested range. After any `sqlite-vec` upgrade, rebuild vector tables with a staging-swap `reindexNamespace()`.             |
+| The `sqlite-vec` peer range is `^0.1.9`.                                                                              | An older `sqlite-vec` produces a peer warning; a newer 0.2 line does too.   | Install `sqlite-vec@^0.1.9`. After any `sqlite-vec` upgrade, rebuild vector tables with a staging-swap `reindexNamespace()`.          |
 
 ## 2. Opening a store
 
@@ -49,6 +49,10 @@ No database migration is needed for any of these: the on-disk schema is unchange
 | `explain()` throws the same typed error as `retrieve()` when `retrievalStrategy: 'vector'` cannot run.                 | An exception where a note was returned before.                                                        | Catch it, or use `'hybrid'`.                                                                    |
 | Graph traversal does not start from an assertion that is not valid at the anchor.                                      | `getConnected()` and `findPath()` return fewer links from a future or expired origin.                 | Custom `GraphQueryAdapter` implementations must apply the same rule.                            |
 
+## 4b. Vector search speed on existing databases
+
+Nothing breaks, and results do not change. Namespaces created from this version on use a faster nearest-neighbour search. A namespace created earlier keeps the previous full scan until its vector table is recreated. To move it, run `reindexNamespace(namespace)` once with the default staging-swap strategy and the namespace's embedding provider. trageti never recreates a vector table by itself.
+
 ## 5. Deleting and indexing
 
 | Change                                                                                                 | You notice it when                                      | What to do                                                                       |
@@ -60,6 +64,7 @@ No database migration is needed for any of these: the on-disk schema is unchange
 
 ## Change log
 
-| Version | Date       | Change                                  |
-| ------- | ---------- | --------------------------------------- |
-| 0.1.0   | 2026-12-25 | Initial guide covering phases T1 to T3. |
+| Version | Date       | Change                                                                                          |
+| ------- | ---------- | ----------------------------------------------------------------------------------------------- |
+| 0.1.0   | 2026-12-25 | Initial guide covering phases T1 to T3.                                                         |
+| 0.2.0   | 2026-12-25 | `sqlite-vec` peer floor `^0.1.9`; added the note on vector search speed for existing databases. |

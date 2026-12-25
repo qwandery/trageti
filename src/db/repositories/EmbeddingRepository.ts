@@ -23,7 +23,7 @@ export class EmbeddingRepository {
     assertVec0DimensionInvariant(dimension);
     runImmediate(this.db, () => {
       this.db.exec(
-        `CREATE VIRTUAL TABLE ${quoteIdent(tableName)} USING vec0(assertion_id TEXT PRIMARY KEY, embedding FLOAT[${dimension}])`,
+        `CREATE VIRTUAL TABLE ${quoteIdent(tableName)} USING vec0(assertion_id TEXT PRIMARY KEY, embedding FLOAT[${dimension}] distance_metric=cosine)`,
       );
     });
   }
@@ -62,7 +62,7 @@ export class EmbeddingRepository {
       this.db.exec(`DROP TABLE IF EXISTS ${quoteIdent(tableName)}`);
       // Existence already cleared by the DROP above; create unconditionally.
       this.db.exec(
-        `CREATE VIRTUAL TABLE ${quoteIdent(tableName)} USING vec0(assertion_id TEXT PRIMARY KEY, embedding FLOAT[${dimension}])`,
+        `CREATE VIRTUAL TABLE ${quoteIdent(tableName)} USING vec0(assertion_id TEXT PRIMARY KEY, embedding FLOAT[${dimension}] distance_metric=cosine)`,
       );
     });
   }

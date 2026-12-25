@@ -3,7 +3,7 @@ id: TRG-SPEC-1.0-AMENDMENT
 title: trageti Spec 1.0 Amendment (Draft) — Proposed Normative Changes from T1/T2
 status: accepted
 owner: Qwandery, Inc. (trageti maintainers)
-version: 1.0.0
+version: 1.1.0
 last-reviewed: 2026-12-25
 supersedes: []
 ---
@@ -21,28 +21,30 @@ Source plan: `_docs/plans/trageti-1.0-roadmap.md` (TRG-PLAN-1.0). Roadmap requir
 - Decisions D-01..D-08 were recorded by the owner on 2026-12-08 (roadmap §8, table below). They settle direction; each item's text still needs approval (§11). Items with an open owner decision say so.
 - On approval, accepted items are folded into a consolidated spec revision at T2 exit (TRG-T2-033) and into `trageti-spec-v1.0.md` at T5 (TRG-T5-007). The verification matrix gains one row per item (implementation and test). The migration guide for 1.0 (`_docs/migration-v0.4-to-v1.0.md`, TRG-T5-008) gains one entry per Tighten/Reverse/Fix item that changes observable behaviour.
 
-| Item                                              | Class           | Phase | Decision                         |
-| ------------------------------------------------- | --------------- | ----- | -------------------------------- |
-| A-01 Link write lower bound                       | Tighten         | T1    | none                             |
-| A-02 Traversal validates origin assertion         | Fix             | T1    | none                             |
-| A-03 Missing-origin traversal results             | Fix (clarify)   | T1    | none                             |
-| A-04 `closeAssertion` honours namespace locks     | Fix             | T1    | none                             |
-| A-05 Score semantics after rerank                 | Tighten         | T1/T2 | D-01 (accepted)                  |
-| A-06 Rerank pool and tie-breaking                 | Tighten         | T2    | D-01 (accepted)                  |
-| A-07 Reranker timeout and failure mode            | Add             | T2    | none                             |
-| A-08 `explain()` parity                           | Fix             | T1    | none                             |
-| A-09 ID scope and `idPolicy`                      | Add             | T1/T2 | D-02 (accepted)                  |
-| A-10 `crossNamespaceLinks`                        | Add             | T2    | D-02 (accepted)                  |
-| A-11 Extension-table predicate gating             | Add             | T2    | D-12: required for 1.0           |
-| A-12 Metadata filters and extension write         | Add, Reverse    | T2    | D-07 (accepted)                  |
-| A-13 Multi-process write coordination             | Add             | T2    | D-03 (accepted)                  |
-| A-14 Lock heartbeat and staleness                 | Tighten         | T2    | D-03 (accepted)                  |
-| A-15 SQLCipher profile and peer dependencies      | Add             | T2/T3 | D-11: opt-in `requireHostHandle` |
-| A-16 Embedding-adapter packaging                  | Governance      | T2    | D-06 (accepted)                  |
-| A-17 Runtime floor                                | Tighten         | T3    | D-05 (accepted)                  |
-| A-18 Contract freeze and log-field classification | Governance, Add | T2    | none                             |
-| A-19 1.0 stabilization criteria                   | Governance      | T4/T5 | D-04 (accepted: B, C backstop)   |
-| A-20 Erasure hygiene                              | Tighten, Add    | T2    | D-09, D-10 (decided)             |
+| Item                                              | Class                      | Phase | Decision                         |
+| ------------------------------------------------- | -------------------------- | ----- | -------------------------------- |
+| A-01 Link write lower bound                       | Tighten                    | T1    | none                             |
+| A-02 Traversal validates origin assertion         | Fix                        | T1    | none                             |
+| A-03 Missing-origin traversal results             | Fix (clarify)              | T1    | none                             |
+| A-04 `closeAssertion` honours namespace locks     | Fix                        | T1    | none                             |
+| A-05 Score semantics after rerank                 | Tighten                    | T1/T2 | D-01 (accepted)                  |
+| A-06 Rerank pool and tie-breaking                 | Tighten                    | T2    | D-01 (accepted)                  |
+| A-07 Reranker timeout and failure mode            | Add                        | T2    | none                             |
+| A-08 `explain()` parity                           | Fix                        | T1    | none                             |
+| A-09 ID scope and `idPolicy`                      | Add                        | T1/T2 | D-02 (accepted)                  |
+| A-10 `crossNamespaceLinks`                        | Add                        | T2    | D-02 (accepted)                  |
+| A-11 Extension-table predicate gating             | Add                        | T2    | D-12: required for 1.0           |
+| A-12 Metadata filters and extension write         | Add, Reverse               | T2    | D-07 (accepted)                  |
+| A-13 Multi-process write coordination             | Add                        | T2    | D-03 (accepted)                  |
+| A-14 Lock heartbeat and staleness                 | Tighten                    | T2    | D-03 (accepted)                  |
+| A-15 SQLCipher profile and peer dependencies      | Add                        | T2/T3 | D-11: opt-in `requireHostHandle` |
+| A-16 Embedding-adapter packaging                  | Governance                 | T2    | D-06 (accepted)                  |
+| A-17 Runtime floor                                | Tighten                    | T3    | D-05 (accepted)                  |
+| A-18 Contract freeze and log-field classification | Governance, Add            | T2    | none                             |
+| A-19 1.0 stabilization criteria                   | Governance                 | T4/T5 | D-04 (accepted: B, C backstop)   |
+| A-20 Erasure hygiene                              | Tighten, Add               | T2    | D-09, D-10 (decided)             |
+| A-21 Candidate pool size                          | Add                        | T4    | D-17 (decided)                   |
+| A-22 Nearest-neighbour vector path                | Change (internal), Tighten | T4    | D-17 (decided)                   |
 
 Owner decisions recorded 2026-12-08:
 
@@ -221,6 +223,26 @@ Owner decisions recorded 2026-12-08:
 
 > **Decided 2026-12-25 (D-09, D-10):** trageti ships a tested hygiene helper and the host calls it; `deleteNamespace` reports that clean-up is pending. Erasure does not override a held namespace operation lock. **Still open:** how mutators behave inside a transaction the host already holds.
 
+### A-21 Candidate pool size
+
+| Aspect        | Content                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Current       | Each retrieval branch fetches `limit × 3` first-stage candidates, and the scorer then orders them using relevance, recency and confidence. The factor is fixed. The benchmark (`bench/`) showed that on clustered data the default returns under half of the top 10 that exhaustive scoring would return, because an assertion that is slightly less relevant but more recent can belong in the top results and never enter the pool.         |
+| Proposed      | Add `candidatePoolSize?: number` to `RetrievalQuery` and `ContextAssemblyOptions`. "The number of first-stage candidates fetched by each retrieval branch. Default `limit × 3`. It MUST be an integer from the effective `limit` up to 10000; otherwise retrieval MUST throw `RetrievalInputError` with the new code `RETRIEVAL_INVALID_CANDIDATE_POOL_SIZE`. `rerankCandidateLimit` is bounded by the number of fused candidates as before." |
+| Rationale     | The right trade between query time and agreement with exhaustive scoring depends on the data and the scorer, so the host chooses it. The default is unchanged.                                                                                                                                                                                                                                                                                |
+| Compatibility | Additive. One new error code.                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Affected      | Rev2 Retrieval Pipeline (over-fetch paragraph), Error Model; verification matrix; contract snapshot; README.                                                                                                                                                                                                                                                                                                                                  |
+
+### A-22 Nearest-neighbour vector path
+
+| Aspect        | Content                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Current       | The vector branch computes the cosine distance from the query to every valid assertion in the namespace (`vec_distance_cosine` over the whole vec0 table). Its cost grows linearly with the namespace: about 80 ms at 10,000 assertions and 820 ms at 100,000, at 384 dimensions on the reference machine. Vec0 tables are created without a distance metric.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Proposed      | (1) "A namespace's vec0 table MUST be created with `distance_metric=cosine`." (2) "When the table declares the cosine metric and the candidate pool is at most 4096, the vector branch MUST use sqlite-vec's nearest-neighbour query: it fetches the nearest k rows of the table, keeps those that satisfy the temporal predicate and the extension filters, and widens k until the pool is filled or the table is exhausted. If k reaches 4096 without filling the pool, or the table declares no cosine metric, or the pool is larger than 4096, the branch MUST use the full scan." (3) "Both paths MUST return the same candidates with the same distances." (4) "A table created by an earlier version keeps the full scan until it is recreated by a staging-swap reindex. trageti MUST NOT recreate a vector table on open." (5) The `sqlite-vec` peer range becomes `^0.1.9`, the version the equivalence tests run on. |
+| Rationale     | The nearest-neighbour query is several times faster and exact, so the result contract does not change. Recreating tables on open would be a long, surprising write; reindex already exists for this.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| Compatibility | No change to results. Faster for new namespaces and for reindexed ones. The peer floor rises.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Affected      | Rev2 Schema (vec0 DDL), Retrieval Pipeline Step 2, Reindex; verification matrix; `vec0` confinement guard; migration guide; README; benchmark.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+
 ## 6. Platform and packaging (T2/T3)
 
 ### A-15 SQLCipher compatibility profile and peer dependencies
@@ -297,19 +319,20 @@ New questions raised by the 1.0 planning and tracked, not resolved here: relevan
 
 ## 9. Compatibility summary
 
-| Item                                           | Observable change                                                                                             | Migration-guide entry                       |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
-| A-01                                           | Out-of-order link imports are rejected                                                                        | "Link validFrom must not predate endpoints" |
-| A-02                                           | Fewer links from future/expired origins; custom adapters must match                                           | "Custom graph adapters"                     |
-| A-04                                           | `closeAssertion` fails during reindex                                                                         | "closeAssertion and namespace locks"        |
-| A-05                                           | `score` of reranked results changes meaning; `scores` added                                                   | "Reranker score contract"                   |
-| A-06                                           | `rerankCandidateLimit < limit` rejected; rerank tie order                                                     | "Reranker candidate limit"                  |
-| A-08                                           | `explain()` throws for unready vector strategy                                                                | "explain() parity"                          |
-| A-14                                           | Stale-lock recovery 24 h to 15 min                                                                            | "Operation lock timing"                     |
-| A-20                                           | `deleteNamespace` throws for an unregistrable extension-table configuration; erasure hygiene steps documented | "Erasure and backups"                       |
-| A-15                                           | `key`/`rekey` pragma values rejected; optional peer                                                           | "Encrypted databases"                       |
-| A-17                                           | Node 18 and Node 20 dropped                                                                                   | "Runtime floor"                             |
-| A-07, A-09, A-10, A-11, A-12, A-13, A-16, A-18 | Additive                                                                                                      | Listed under "New in 1.0"                   |
+| Item                                           | Observable change                                                                                                                      | Migration-guide entry                       |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| A-01                                           | Out-of-order link imports are rejected                                                                                                 | "Link validFrom must not predate endpoints" |
+| A-02                                           | Fewer links from future/expired origins; custom adapters must match                                                                    | "Custom graph adapters"                     |
+| A-04                                           | `closeAssertion` fails during reindex                                                                                                  | "closeAssertion and namespace locks"        |
+| A-05                                           | `score` of reranked results changes meaning; `scores` added                                                                            | "Reranker score contract"                   |
+| A-06                                           | `rerankCandidateLimit < limit` rejected; rerank tie order                                                                              | "Reranker candidate limit"                  |
+| A-08                                           | `explain()` throws for unready vector strategy                                                                                         | "explain() parity"                          |
+| A-14                                           | Stale-lock recovery 24 h to 15 min                                                                                                     | "Operation lock timing"                     |
+| A-20                                           | `deleteNamespace` throws for an unregistrable extension-table configuration; erasure hygiene steps documented                          | "Erasure and backups"                       |
+| A-15                                           | `key`/`rekey` pragma values rejected; optional peer                                                                                    | "Encrypted databases"                       |
+| A-17                                           | Node 18 and Node 20 dropped                                                                                                            | "Runtime floor"                             |
+| A-22                                           | `sqlite-vec` peer floor raised to `^0.1.9`. Vector tables created by earlier versions keep the full scan until a staging-swap reindex. |
+| A-07, A-09, A-10, A-11, A-12, A-13, A-16, A-18 | Additive                                                                                                                               | Listed under "New in 1.0"                   |
 
 ## 10. Application procedure after approval
 
@@ -339,6 +362,8 @@ Accepted by the owner on 2026-12-25 with the instruction to apply each item as i
 | A-18             | Implemented          | Contract snapshot, log-sensitivity canary and the checked-in API report (`etc/trageti.api.md`, `npm run api:check`).                                                                            |
 | A-19             | Accepted             | Governance; applies at T4 and T5. Beta after T2 and RC at T5 (D-15).                                                                                                                            |
 | A-20             | Implemented          | Decisions D-09 and D-10.                                                                                                                                                                        |
+| A-21             | Implemented          | `candidatePoolSize`; `test/integration/vector-knn-path.test.ts`.                                                                                                                                |
+| A-22             | Implemented          | Cosine metric on new vec0 tables and the nearest-neighbour query; equivalence with the full scan in `test/integration/vector-knn-path.test.ts`.                                                 |
 
 ## Change log
 
@@ -348,3 +373,4 @@ Accepted by the owner on 2026-12-25 with the instruction to apply each item as i
 | 0.2.0   | 2026-12-11 | Recorded owner decisions D-01..D-08; A-17 records the `>=22` floor (D-05); A-19 decided (D-04). Added A-20 (erasure hygiene). A-18 covers error messages. Open owner decisions marked on A-11, A-15 and A-20. Downstream program references replaced by neutral wording. Agent-doc references point to AGENTS.md. |
 | 0.3.0   | 2026-12-25 | Recorded D-09 to D-12: A-11 required for 1.0; A-20 helper owned by trageti and called by the host, no lock override; A-15 opt-in `requireHostHandle`.                                                                                                                                                             |
 | 1.0.0   | 2026-12-25 | Accepted by the owner, applied as built (TRG-T2-033). §11 records the implementation status of each item. Renamed from the draft file.                                                                                                                                                                            |
+| 1.1.0   | 2026-12-25 | Added A-21 (candidate pool size) and A-22 (nearest-neighbour vector path), decided by the owner as D-17 and implemented.                                                                                                                                                                                          |

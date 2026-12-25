@@ -308,6 +308,38 @@ integer not less than `limit`, so that every returned result has been
 reranked; otherwise retrieval throws
 `RETRIEVAL_INVALID_RERANK_CANDIDATE_LIMIT`.
 
+### Candidate pool
+
+Each branch (vector and keyword) fetches `limit * 3` candidates by relevance,
+and the scorer then orders them using relevance, recency and confidence. An
+assertion that is slightly less relevant but more recent can belong in the top
+results and still be cut off before scoring. `candidatePoolSize` sets how many
+candidates each branch fetches:
+
+```typescript
+await store.retrieve({
+  namespace: 'my-namespace',
+  queryText: 'storage solution',
+  queryEmbedding: embedding,
+  temporalAnchor: 10,
+  limit: 10,
+  candidatePoolSize: 200, // default: limit * 3
+});
+```
+
+A larger pool agrees more closely with scoring every assertion, and costs more
+time per query. It must be an integer from `limit` up to 10000; otherwise
+retrieval throws `RETRIEVAL_INVALID_CANDIDATE_POOL_SIZE`. `bench/README.md`
+shows how to measure the effect on your own data.
+
+### Vector search performance
+
+New namespaces search vectors with sqlite-vec's nearest-neighbour query. A
+namespace created by a version before this one computes the distance to every
+assertion instead, which is several times slower on large namespaces. Results
+are identical either way. To move an existing namespace to the faster search,
+run `reindexNamespace(namespace)` with the default staging-swap strategy.
+
 A reranker usually calls a model, so bound it:
 
 - `rerankTimeoutMs` (store or query level) sets a deadline. The reranker

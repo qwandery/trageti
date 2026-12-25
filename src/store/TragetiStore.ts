@@ -1830,7 +1830,7 @@ export class TragetiStore {
       steps.push({
         step: 'semantic',
         vectorReady,
-        sql: 'vec_distance_cosine over the namespace vec0 table',
+        sql: 'cosine nearest-neighbour search over the namespace vec0 table',
       });
     }
     if (wouldApplyBm25) {

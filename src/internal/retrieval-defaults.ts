@@ -17,6 +17,15 @@ export const DEFAULT_RETRIEVAL_LIMIT = 10;
  */
 export const OVERSAMPLE_MULTIPLIER = 3;
 
+/** Upper bound for `candidatePoolSize`, so one query cannot hydrate an unbounded set. */
+export const MAX_CANDIDATE_POOL_SIZE = 10_000;
+
+/**
+ * sqlite-vec's nearest-neighbour query accepts at most this many neighbours
+ * (`k`). A candidate pool larger than this uses the full scan.
+ */
+export const VEC0_MAX_K = 4096;
+
 /**
  * Initial `retrieve()` limit used by `assembleContext()`: a deliberately large
  * fetch that the configured `ContextFormatter` then truncates down to the

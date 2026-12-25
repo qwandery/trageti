@@ -139,6 +139,7 @@ export class ConsoleLogger implements Logger {
 export interface ContextAssemblyOptions {
     // (undocumented)
     assertionTypes?: string[];
+    candidatePoolSize?: number;
     debug?: RetrievalDebug;
     // (undocumented)
     entityTypes?: string[];
@@ -347,6 +348,7 @@ export const ErrorCode: {
     readonly RETRIEVAL_DIMENSION_MISMATCH: "RETRIEVAL_DIMENSION_MISMATCH";
     readonly RETRIEVAL_INVALID_LIMIT: "RETRIEVAL_INVALID_LIMIT";
     readonly RETRIEVAL_INVALID_RERANK_CANDIDATE_LIMIT: "RETRIEVAL_INVALID_RERANK_CANDIDATE_LIMIT";
+    readonly RETRIEVAL_INVALID_CANDIDATE_POOL_SIZE: "RETRIEVAL_INVALID_CANDIDATE_POOL_SIZE";
     readonly RETRIEVAL_INVALID_RERANK_OPTION: "RETRIEVAL_INVALID_RERANK_OPTION";
     readonly RETRIEVAL_INVALID_MAX_DEPTH: "RETRIEVAL_INVALID_MAX_DEPTH";
     readonly RETRIEVAL_NAMESPACE_VECTORLESS: "RETRIEVAL_NAMESPACE_VECTORLESS";
@@ -1022,6 +1024,7 @@ export type RetrievalMode = 'snapshot' | 'trajectory';
 // @public (undocumented)
 export interface RetrievalQuery {
     assertionTypes?: string[];
+    candidatePoolSize?: number;
     // (undocumented)
     debug?: RetrievalDebug;
     // (undocumented)

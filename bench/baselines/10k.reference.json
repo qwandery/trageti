@@ -23,33 +23,33 @@
   },
   "metrics": {
     "ingest": {
-      "assertionsPerSecond": 6145,
-      "seconds": 1.627
+      "assertionsPerSecond": 6424.8,
+      "seconds": 1.556
     },
     "index": {
-      "vectorsPerSecond": 5168.2,
-      "seconds": 1.935
+      "vectorsPerSecond": 5062.7,
+      "seconds": 1.975
     },
     "latencyMs": {
       "bm25": {
-        "p50": 1.415,
-        "p95": 1.567
+        "p50": 1.441,
+        "p95": 2.863
       },
       "vector": {
-        "p50": 79.91,
-        "p95": 83.379
+        "p50": 11.213,
+        "p95": 15.217
       },
       "hybrid": {
-        "p50": 80.751,
-        "p95": 83.97
+        "p50": 11.361,
+        "p95": 12.757
       },
       "hybridRerank": {
-        "p50": 80.614,
-        "p95": 85.507
+        "p50": 11.492,
+        "p95": 13.703
       },
       "trajectory": {
-        "p50": 81.319,
-        "p95": 84.975
+        "p50": 11.678,
+        "p95": 16.377
       }
     },
     "recallAt10": {
@@ -60,8 +60,8 @@
       "vectorVsCosineOracle": 1
     },
     "reindex": {
-      "seconds": 0.348,
-      "vectorsPerSecond": 28776.5
+      "seconds": 0.323,
+      "vectorsPerSecond": 30925.8
     },
     "dbSizeBytes": 37154816
   }

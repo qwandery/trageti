@@ -332,6 +332,18 @@ export interface RetrievalQuery {
   /** Opt-in second-stage reranker. `null` disables a store-level reranker for this call. */
   reranker?: IRetrievalReranker | null;
   /**
+   * Number of first-stage candidates fetched by each retrieval branch (vector
+   * and keyword) before scoring. Default: `limit * 3`.
+   *
+   * Scoring also weighs recency and confidence, so an assertion that is
+   * slightly less relevant but more recent can belong in the top results and
+   * still be cut off before scoring. A larger pool trades query time for
+   * agreement with exhaustive scoring. Must be an integer from the effective
+   * `limit` up to 10000; otherwise retrieval throws
+   * `RETRIEVAL_INVALID_CANDIDATE_POOL_SIZE`.
+   */
+  candidatePoolSize?: number;
+  /**
    * Number of first-stage fused candidates passed to the reranker.
    * Default: `limit * 3`. Must be a positive integer not less than the
    * effective `limit`, so that every returned result has been reranked;
@@ -578,6 +590,8 @@ export interface ContextAssemblyOptions {
   retrievalStrategy?: RetrievalStrategy;
   scorer?: IRetrievalScorer;
   reranker?: IRetrievalReranker | null;
+  /** First-stage candidates per retrieval branch. See `RetrievalQuery.candidatePoolSize`. */
+  candidatePoolSize?: number;
   rerankCandidateLimit?: number;
   /** See `RetrievalQuery.where`. */
   where?: Record<string, ColumnFilter>;

@@ -151,6 +151,7 @@ export function contextOptionsFromQuery(query: RetrievalQuery, tokenBudget?: num
   if (query.retrievalStrategy !== undefined) options.retrievalStrategy = query.retrievalStrategy;
   if (query.scorer !== undefined) options.scorer = query.scorer;
   if (query.reranker !== undefined) options.reranker = query.reranker;
+  if (query.candidatePoolSize !== undefined) options.candidatePoolSize = query.candidatePoolSize;
   if (query.rerankCandidateLimit !== undefined) options.rerankCandidateLimit = query.rerankCandidateLimit;
   if (query.rerankTimeoutMs !== undefined) options.rerankTimeoutMs = query.rerankTimeoutMs;
   if (query.rerankFailureMode !== undefined) options.rerankFailureMode = query.rerankFailureMode;

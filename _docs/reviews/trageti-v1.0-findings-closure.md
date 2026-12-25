@@ -132,6 +132,9 @@ Commits are on branch `claude/delve-trageti-cairn-roadmap-a9rnou`.
 | Done                                     | TRG-T4-014                   | `demos/feature-tour/`; BL-08 fixed in `demos/shared/synthesis.ts`.                                                                                                                                                |
 | Open (owner)                             | TRG-T4-015, -016, -017       | Adoption programme, case studies, governance files.                                                                                                                                                               |
 
+| Done | TRG-T4-018 | `candidatePoolSize` (amendment A-21, decision D-17); `test/integration/vector-knn-path.test.ts`. |
+| Done on Linux x64 | TRG-T4-019 | Nearest-neighbour vector path (amendment A-22, decision D-17). Twenty tests compare it with the full scan on paired stores across modes, filters and anchors. At 10,000 assertions vector p50 fell from 80 ms to 11 ms with identical recall. |
+
 A defect found by the benchmark was fixed in this phase: keyword retrieval scanned every assertion in the namespace (`test/integration/bm25-query-plan.test.ts`).
 
 ## 3. Registry state (TRG-T0-006)

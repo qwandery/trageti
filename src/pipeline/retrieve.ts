@@ -27,7 +27,12 @@ import type { Logger, Metrics } from '../internal/logger.js';
 import { observe } from '../internal/logger.js';
 import { EMPTY_FILTER_SCHEMA, compileExtensionFilters } from './filters.js';
 import type { CompiledExtensionFilters, ExtensionFilterSchema } from './filters.js';
-import { DEFAULT_RETRIEVAL_LIMIT, OVERSAMPLE_MULTIPLIER } from '../internal/retrieval-defaults.js';
+import {
+  DEFAULT_RETRIEVAL_LIMIT,
+  MAX_CANDIDATE_POOL_SIZE,
+  OVERSAMPLE_MULTIPLIER,
+  VEC0_MAX_K,
+} from '../internal/retrieval-defaults.js';
 import { toFloat32Array, vectorValidationError } from '../internal/vector.js';
 import {
   finiteNumberError,
@@ -125,6 +130,16 @@ export function validateRetrievalQuery(query: RetrievalQuery): void {
   if (query.maxDepth !== undefined) {
     const err = nonNegativeIntegerOptionError(query.maxDepth, 'maxDepth');
     if (err) throw new RetrievalInputError(ErrorCode.RETRIEVAL_INVALID_MAX_DEPTH, err);
+  }
+  if (query.candidatePoolSize !== undefined) {
+    const err = positiveIntegerOptionError(query.candidatePoolSize, 'candidatePoolSize');
+    if (err) throw new RetrievalInputError(ErrorCode.RETRIEVAL_INVALID_CANDIDATE_POOL_SIZE, err);
+    if (query.candidatePoolSize < limit || query.candidatePoolSize > MAX_CANDIDATE_POOL_SIZE) {
+      throw new RetrievalInputError(
+        ErrorCode.RETRIEVAL_INVALID_CANDIDATE_POOL_SIZE,
+        `candidatePoolSize (${String(query.candidatePoolSize)}) must be >= limit (${String(limit)}) and <= ${String(MAX_CANDIDATE_POOL_SIZE)}`,
+      );
+    }
   }
   if (query.rerankCandidateLimit !== undefined) {
     const err = positiveIntegerOptionError(query.rerankCandidateLimit, 'rerankCandidateLimit');
@@ -288,7 +303,7 @@ async function retrieveCore(db: Database, ctx: RetrieveContext, query: Retrieval
   // Validated and compiled once; rejected before any query runs.
   const extensionFilters = compileExtensionFilters(query, ctx.extensionFilterSchema ?? EMPTY_FILTER_SCHEMA);
   const limit = query.limit ?? DEFAULT_RETRIEVAL_LIMIT;
-  const oversample = limit * OVERSAMPLE_MULTIPLIER;
+  const oversample = query.candidatePoolSize ?? limit * OVERSAMPLE_MULTIPLIER;
   const mode = query.mode ?? 'snapshot';
   const strategy = query.retrievalStrategy ?? 'hybrid';
   const queryTextMode = query.queryTextMode ?? 'phrase';
@@ -842,6 +857,43 @@ function runStep2Temporal(
 ): Step2Row[] {
   const vec = toFloat32Array(queryEmbedding);
   const { conditions, params } = buildTemporalPredicate(query, filters);
+
+  // Tables created with the cosine metric support sqlite-vec's nearest-
+  // neighbour query, which is several times faster than computing the distance
+  // to every row. It cannot apply the temporal predicate itself, so the nearest
+  // k rows of the whole table are fetched and the valid ones kept. Any valid
+  // assertion outside those k rows is farther away than every row inside, so
+  // once `limit` valid rows are found, or the table is exhausted, the result is
+  // exactly what the full scan returns.
+  if (limit <= VEC0_MAX_K && embeddingTableUsesCosineMetric(db, embeddingTable)) {
+    const nearest = db.prepare<unknown[], Step2Row & { is_valid: number }>(`
+      SELECT knn.assertion_id, knn.distance AS semantic_distance, (a.id IS NOT NULL) AS is_valid
+      FROM (
+        SELECT assertion_id, distance FROM ${quoteIdent(embeddingTable)}
+        WHERE embedding MATCH ? AND k = ?
+      ) knn
+      LEFT JOIN trageti_assertions a ON a.id = knn.assertion_id AND ${conditions.join(' AND ')}
+      ORDER BY knn.distance ASC
+    `);
+    for (let k = Math.min(VEC0_MAX_K, limit * KNN_OVERFETCH); ; k = Math.min(VEC0_MAX_K, k * KNN_GROWTH)) {
+      const rows = nearest.all(vec, k, ...params);
+      const valid = rows.filter((row) => row.is_valid === 1);
+      const tableExhausted = rows.length < k;
+      if (valid.length >= limit || tableExhausted) {
+        return valid.slice(0, limit).map((row) => ({
+          assertion_id: row.assertion_id,
+          semantic_distance: row.semantic_distance,
+        }));
+      }
+      // Too few of the nearest rows were valid (a selective filter, an early
+      // anchor, many superseded rows). Widen the search; at sqlite-vec's limit,
+      // fall through to the full scan, which has no such limit.
+      if (k === VEC0_MAX_K) break;
+    }
+  }
+
+  // Full scan: tables created before the cosine metric was declared (until
+  // they are reindexed), and candidate pools larger than sqlite-vec's k limit.
   const sql = `
     SELECT ae.assertion_id,
            vec_distance_cosine(ae.embedding, ?) AS semantic_distance
@@ -854,6 +906,24 @@ function runStep2Temporal(
     LIMIT ?
   `;
   return db.prepare<unknown[], Step2Row>(sql).all(vec, ...params, limit);
+}
+
+/** The first nearest-neighbour query fetches this many times the pool, to absorb rows the filter drops. */
+const KNN_OVERFETCH = 2;
+/** Each retry multiplies k by this. */
+const KNN_GROWTH = 4;
+
+/**
+ * Whether the namespace's vec0 table declares the cosine distance metric.
+ * Tables created by earlier versions declare none (sqlite-vec then uses L2 for
+ * nearest-neighbour queries), so they keep the full scan until a staging-swap
+ * reindex recreates them.
+ */
+function embeddingTableUsesCosineMetric(db: Database, embeddingTable: string): boolean {
+  const row = db
+    .prepare<[string], { sql: string | null }>("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?")
+    .get(embeddingTable);
+  return /distance_metric\s*=\s*cosine/i.test(row?.sql ?? '');
 }
 
 function runStep3Temporal(

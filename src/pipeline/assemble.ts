@@ -60,6 +60,7 @@ export async function assembleContext(store: TragetiStore, options: AssembleOpti
   if (options.mode !== undefined) query.mode = options.mode;
   if (options.scorer !== undefined) query.scorer = options.scorer;
   if (options.reranker !== undefined) query.reranker = options.reranker;
+  if (options.candidatePoolSize !== undefined) query.candidatePoolSize = options.candidatePoolSize;
   if (options.rerankCandidateLimit !== undefined) query.rerankCandidateLimit = options.rerankCandidateLimit;
   if (options.where !== undefined) query.where = options.where;
   if (options.existsIn !== undefined) query.existsIn = options.existsIn;

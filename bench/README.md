@@ -8,7 +8,7 @@ npm run bench -- --size 100k --out out.json # write them to a file
 npm run bench:check                         # run 10k and compare with the baseline
 ```
 
-Options: `--size 1k|10k|100k|1m`, `--dimension` (default 384), `--queries` (default 50), `--out`, `--keep-db`.
+Options: `--size 1k|10k|100k|1m`, `--dimension` (default 384), `--queries` (default 50), `--pool` (the `candidatePoolSize` for the measured queries; default is the library's `limit × 3`), `--out`, `--keep-db`.
 
 ## The dataset
 
@@ -30,7 +30,9 @@ Options: `--size 1k|10k|100k|1m`, `--dimension` (default 384), `--queries` (defa
 
 `vectorVsCosineOracle` is 1.0: the vector search finds the true nearest neighbours.
 
-`recallAt10.vector` and `.hybrid` are well below 1.0 on this dataset (0.43 and 0.49 at 10k). This is a property of two-stage retrieval, not a search error. `retrieve()` takes the `limit × 3` best candidates by first-stage relevance and then orders them with the scorer, which also weighs recency. An assertion that is slightly less similar but more recent can outrank everything in the candidate set, yet never enter it. The synthetic data makes the effect large because many assertions in a topic are almost equally similar. Whether the over-fetch factor should be configurable is an open question for the maintainers.
+`recallAt10.vector` and `.hybrid` are well below 1.0 on this dataset (0.43 and 0.49 at 10k) with the default candidate pool. This is a property of two-stage retrieval, not a search error. `retrieve()` takes the `limit × 3` best candidates by first-stage relevance and then orders them with the scorer, which also weighs recency. An assertion that is slightly less similar but more recent can outrank everything in the candidate set, yet never enter it. The synthetic data makes the effect large because many assertions in a topic are almost equally similar.
+
+The `candidatePoolSize` option controls this trade. Run the benchmark with `--pool` to measure it on this dataset, for example `npm run bench -- --size 10k --pool 200`.
 
 ## Regression gate
 
@@ -48,5 +50,6 @@ The 10k baseline currently tracks recall and database size only, which do not de
 
 ## Known limits
 
-- **Vector search is a full scan.** Every query computes the distance to every valid assertion in the namespace, so vector latency grows linearly with namespace size: about 80 ms at 10k assertions with 384 dimensions on the reference machine. Hybrid and trajectory queries include this step.
-- The 100k and 1M sizes have not been run yet.
+- **Vector search cost still grows with the namespace.** The nearest-neighbour query examines every vector in the namespace's table. It is exact, and several times faster than the earlier full scan: about 11 ms against 80 ms at 10,000 assertions with 384 dimensions on the reference machine. There is no approximate index.
+- **A namespace created before the nearest-neighbour path was added keeps the full scan** until it is reindexed with the staging-swap strategy.
+- The 1M size has not been run yet.
