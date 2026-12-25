@@ -1,6 +1,7 @@
 import type { Database } from 'better-sqlite3';
 import type { Episode, NewEpisodeInput } from '../../domain/types.js';
 import { ErrorCode, TragetiError, ValidationError } from '../../errors/index.js';
+import { runImmediate } from '../../internal/tx.js';
 
 interface EpisodeRow {
   id: string;
@@ -23,7 +24,7 @@ export class EpisodeRepository {
   }
 
   insert(episode: NewEpisodeInput): Episode {
-    return this.db.transaction(() => {
+    return runImmediate(this.db, () => {
       const max = this.db
         .prepare<
           [string],
@@ -65,7 +66,7 @@ export class EpisodeRepository {
         throw new TragetiError(ErrorCode.INTERNAL_INVARIANT, `Episode "${episode.id}" not found after insert`);
       }
       return this.rowToEpisode(row);
-    })();
+    });
   }
 
   getById(id: string): Episode | null {

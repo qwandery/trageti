@@ -65,6 +65,7 @@ import { buildCandidateJson } from '../db/candidates.js';
 import { DefaultConnectionVerifier } from '../defaults/connection/DefaultConnectionVerifier.js';
 import { EMPTY_FILTER_SCHEMA, compileExtensionFilters } from '../pipeline/filters.js';
 import type { ExtensionFilterSchema, FilterableExtensionTable } from '../pipeline/filters.js';
+import { runImmediate } from '../internal/tx.js';
 import { DefaultAssertionValidator } from '../defaults/validation/DefaultAssertionValidator.js';
 import { CTEGraphAdapter } from '../defaults/graph/CTEGraphAdapter.js';
 import { RRFScorer } from '../defaults/scoring/RRFScorer.js';
@@ -76,6 +77,8 @@ import {
   ValidationError,
   IndexingError,
   MissingPeerDependencyError,
+  asStoreBusy,
+  StoreBusyError,
   ReferencedExtensionTableError,
   SchemaExtensionError,
   RetrievalInputError,
@@ -106,7 +109,10 @@ import { getConnected, findPath } from '../pipeline/graph.js';
 import { reindexNamespace as doReindex } from '../pipeline/reindex.js';
 
 const DEFAULT_MAX_EPISODE_CONTENT_BYTES = 8192;
-const NAMESPACE_LOCK_STALE_MS = 24 * 60 * 60 * 1000;
+const DEFAULT_LOCK_HEARTBEAT_MS = 30_000;
+const DEFAULT_LOCK_STALE_AFTER_MS = 15 * 60_000;
+/** The stale threshold must leave room for several missed heartbeats. */
+const MIN_STALE_TO_HEARTBEAT_RATIO = 5;
 
 /**
  * Throws `ValidationError` unless `dimension` is a positive integer. Shared by
@@ -217,6 +223,9 @@ export class TragetiStore {
   /** Process-local per-namespace embedding providers (never persisted). */
   private readonly namespaceProviders = new Map<string, EmbeddingProvider>();
 
+  private readonly lockHeartbeatMs: number;
+  private readonly lockStaleAfterMs: number;
+
   private initialized = false;
   private closed = false;
   private closing = false;
@@ -301,7 +310,21 @@ export class TragetiStore {
     if (options.validation?.idPolicy !== undefined && !idPolicies.includes(options.validation.idPolicy)) {
       optionErrors.push(`validation.idPolicy must be 'none' or 'namespace-prefix', got ${options.validation.idPolicy}`);
     }
+    const heartbeatMs = options.operationLocks?.heartbeatMs ?? DEFAULT_LOCK_HEARTBEAT_MS;
+    const staleAfterMs = options.operationLocks?.staleAfterMs ?? DEFAULT_LOCK_STALE_AFTER_MS;
+    if (!(Number.isInteger(heartbeatMs) && heartbeatMs > 0)) {
+      optionErrors.push(`operationLocks.heartbeatMs must be a positive integer, got ${String(heartbeatMs)}`);
+    }
+    if (!(Number.isInteger(staleAfterMs) && staleAfterMs > 0)) {
+      optionErrors.push(`operationLocks.staleAfterMs must be a positive integer, got ${String(staleAfterMs)}`);
+    } else if (staleAfterMs < heartbeatMs * MIN_STALE_TO_HEARTBEAT_RATIO) {
+      optionErrors.push(
+        `operationLocks.staleAfterMs (${String(staleAfterMs)}) must be at least ${String(MIN_STALE_TO_HEARTBEAT_RATIO)} times heartbeatMs (${String(heartbeatMs)})`,
+      );
+    }
     if (optionErrors.length > 0) throw new ValidationError(optionErrors, 'TragetiStoreOptions');
+    this.lockHeartbeatMs = heartbeatMs;
+    this.lockStaleAfterMs = staleAfterMs;
     this.closeDatabaseOnStoreClose = internal.closeDatabaseOnStoreClose ?? false;
     this.fts5TokenizerExplicit = options.fts5Tokenizer !== undefined;
   }
@@ -374,15 +397,17 @@ export class TragetiStore {
    * `embeddingProvider` is bound process-locally (never persisted).
    */
   async initNamespace(namespace: string, options: InitNamespaceOptions = {}): Promise<NamespaceConfig> {
-    this.requireInit();
-    const dimension = this.resolveVectorDimension(namespace, options.embeddingDimension, options.embeddingProvider);
-    this.namespaceRepo.upsert(namespace, dimension, options.config);
-    if (options.embeddingProvider) {
-      this.namespaceProviders.set(namespace, options.embeddingProvider);
-    }
-    const stored = this.namespaceRepo.get(namespace);
-    if (!stored) throw new NamespaceNotInitializedError(namespace);
-    return stored;
+    return this.mutate('initNamespace', (): NamespaceConfig => {
+      this.requireInit();
+      const dimension = this.resolveVectorDimension(namespace, options.embeddingDimension, options.embeddingProvider);
+      this.namespaceRepo.upsert(namespace, dimension, options.config);
+      if (options.embeddingProvider) {
+        this.namespaceProviders.set(namespace, options.embeddingProvider);
+      }
+      const stored = this.namespaceRepo.get(namespace);
+      if (!stored) throw new NamespaceNotInitializedError(namespace);
+      return stored;
+    });
   }
 
   /**
@@ -421,92 +446,132 @@ export class TragetiStore {
   // ─── Writing ───────────────────────────────────────────────────────────────
 
   async writeEpisode(episode: NewEpisodeInput): Promise<Episode> {
-    this.requireNamespaceInit(episode.namespace);
-    this.requireNamespaceUnlocked(episode.namespace, 'writeEpisode');
-    validateEpisodeInput(episode);
-    const episodeIdError = this.idPolicyError('episode', episode.id, episode.namespace);
-    if (episodeIdError) throw new ValidationError([episodeIdError], 'Episode');
-    const maxBytes = this.options.maxEpisodeContentBytes;
-    if (maxBytes > 0) {
-      const byteLen = Buffer.byteLength(episode.content, 'utf8');
-      if (byteLen > maxBytes) {
-        this.options.logger.warn('TRGT_EPISODE_CONTENT_LARGE', {
-          namespace: episode.namespace,
-          byteLen,
-          maxBytes,
-        });
+    return this.mutate('writeEpisode', (): Episode => {
+      this.requireNamespaceInit(episode.namespace);
+      this.requireNamespaceUnlocked(episode.namespace, 'writeEpisode');
+      validateEpisodeInput(episode);
+      const episodeIdError = this.idPolicyError('episode', episode.id, episode.namespace);
+      if (episodeIdError) throw new ValidationError([episodeIdError], 'Episode');
+      const maxBytes = this.options.maxEpisodeContentBytes;
+      if (maxBytes > 0) {
+        const byteLen = Buffer.byteLength(episode.content, 'utf8');
+        if (byteLen > maxBytes) {
+          this.options.logger.warn('TRGT_EPISODE_CONTENT_LARGE', {
+            namespace: episode.namespace,
+            byteLen,
+            maxBytes,
+          });
+        }
       }
-    }
-    return this.episodeRepo.insert(episode);
+      return this.episodeRepo.insert(episode);
+    });
   }
 
   async writeEpisodeBundle(input: NewEpisodeBundleInput): Promise<EpisodeBundleWriteResult> {
-    this.requireNamespaceInit(input.episode.namespace);
-    this.requireNamespaceUnlocked(input.episode.namespace, 'writeEpisodeBundle');
-    validateEpisodeInput(input.episode);
-    const assertions = input.assertions.map((assertion) => this.normalizeAssertionInput(assertion));
-    const links = input.links ?? [];
+    return this.mutate('writeEpisodeBundle', (): EpisodeBundleWriteResult => {
+      this.requireNamespaceInit(input.episode.namespace);
+      this.requireNamespaceUnlocked(input.episode.namespace, 'writeEpisodeBundle');
+      validateEpisodeInput(input.episode);
+      const assertions = input.assertions.map((assertion) => this.normalizeAssertionInput(assertion));
+      const links = input.links ?? [];
 
-    const assertionIds = new Set<string>();
-    const citationIds = new Set<string>();
-    const claimedPredecessors = new Set<string>();
-    const errors: string[] = [];
-    const inFlightEpisodeIds = new Set([input.episode.id]);
-    const bundleEpisodeIdError = this.idPolicyError('episode', input.episode.id, input.episode.namespace);
-    if (bundleEpisodeIdError) errors.push(bundleEpisodeIdError);
-    for (const assertion of assertions) {
-      if (assertion.namespace !== input.episode.namespace) {
-        errors.push(`assertion "${assertion.id}" namespace must match episode namespace "${input.episode.namespace}"`);
-      }
-      if (assertion.sourceEpisodeId !== input.episode.id) {
-        errors.push(`assertion "${assertion.id}" sourceEpisodeId must be "${input.episode.id}"`);
-      }
-      if (assertionIds.has(assertion.id)) errors.push(`duplicate assertion id "${assertion.id}" in episode bundle`);
-      assertionIds.add(assertion.id);
-      if (assertion.supersedesId !== null) {
-        if (claimedPredecessors.has(assertion.supersedesId)) {
-          errors.push(`duplicate supersedesId "${assertion.supersedesId}" in episode bundle`);
-        }
-        claimedPredecessors.add(assertion.supersedesId);
-      }
-      for (const citation of assertion.citations) {
-        if (citationIds.has(citation.id)) errors.push(`duplicate citation id "${citation.id}" in episode bundle`);
-        citationIds.add(citation.id);
-      }
-      this.validateAssertionForWrite(assertion, {
-        inFlightEpisodeIds,
-        collectErrors: errors,
-        errorPrefix: `assertion "${assertion.id}": `,
-      });
-    }
-
-    // Link temporal consistency (TRG-T1-002) needs each bundled assertion's
-    // validFrom before the assertion is stored.
-    const inFlightAssertionValidFrom = new Map<string, number>();
-    for (const assertion of assertions) inFlightAssertionValidFrom.set(assertion.id, assertion.validFrom);
-
-    const linkIds = new Set<string>();
-    for (const link of links) {
-      if (linkIds.has(link.id)) errors.push(`duplicate link id "${link.id}" in episode bundle`);
-      linkIds.add(link.id);
-      if (link.namespace !== input.episode.namespace) {
-        errors.push(`link "${link.id}" namespace must match episode namespace "${input.episode.namespace}"`);
-      }
-      if (link.sourceEpisodeId !== input.episode.id) {
-        errors.push(`link "${link.id}" sourceEpisodeId must be "${input.episode.id}"`);
-      }
-      validateLinkFields(link, errors);
-      const bundleLinkIdError = this.idPolicyError('link', link.id, link.namespace);
-      if (bundleLinkIdError) errors.push(bundleLinkIdError);
-      this.validateLinkReferences(link, errors, { inFlightAssertions: inFlightAssertionValidFrom, inFlightEpisodeIds });
-    }
-
-    if (errors.length > 0) throw new ValidationError(errors, 'EpisodeBundle');
-
-    return this.db.transaction(() => {
-      const episode = this.episodeRepo.insert(input.episode);
-      const storedAssertions: Assertion[] = [];
+      const assertionIds = new Set<string>();
+      const citationIds = new Set<string>();
+      const claimedPredecessors = new Set<string>();
+      const errors: string[] = [];
+      const inFlightEpisodeIds = new Set([input.episode.id]);
+      const bundleEpisodeIdError = this.idPolicyError('episode', input.episode.id, input.episode.namespace);
+      if (bundleEpisodeIdError) errors.push(bundleEpisodeIdError);
       for (const assertion of assertions) {
+        if (assertion.namespace !== input.episode.namespace) {
+          errors.push(
+            `assertion "${assertion.id}" namespace must match episode namespace "${input.episode.namespace}"`,
+          );
+        }
+        if (assertion.sourceEpisodeId !== input.episode.id) {
+          errors.push(`assertion "${assertion.id}" sourceEpisodeId must be "${input.episode.id}"`);
+        }
+        if (assertionIds.has(assertion.id)) errors.push(`duplicate assertion id "${assertion.id}" in episode bundle`);
+        assertionIds.add(assertion.id);
+        if (assertion.supersedesId !== null) {
+          if (claimedPredecessors.has(assertion.supersedesId)) {
+            errors.push(`duplicate supersedesId "${assertion.supersedesId}" in episode bundle`);
+          }
+          claimedPredecessors.add(assertion.supersedesId);
+        }
+        for (const citation of assertion.citations) {
+          if (citationIds.has(citation.id)) errors.push(`duplicate citation id "${citation.id}" in episode bundle`);
+          citationIds.add(citation.id);
+        }
+        this.validateAssertionForWrite(assertion, {
+          inFlightEpisodeIds,
+          collectErrors: errors,
+          errorPrefix: `assertion "${assertion.id}": `,
+        });
+      }
+
+      // Link temporal consistency (TRG-T1-002) needs each bundled assertion's
+      // validFrom before the assertion is stored.
+      const inFlightAssertionValidFrom = new Map<string, number>();
+      for (const assertion of assertions) inFlightAssertionValidFrom.set(assertion.id, assertion.validFrom);
+
+      const linkIds = new Set<string>();
+      for (const link of links) {
+        if (linkIds.has(link.id)) errors.push(`duplicate link id "${link.id}" in episode bundle`);
+        linkIds.add(link.id);
+        if (link.namespace !== input.episode.namespace) {
+          errors.push(`link "${link.id}" namespace must match episode namespace "${input.episode.namespace}"`);
+        }
+        if (link.sourceEpisodeId !== input.episode.id) {
+          errors.push(`link "${link.id}" sourceEpisodeId must be "${input.episode.id}"`);
+        }
+        validateLinkFields(link, errors);
+        const bundleLinkIdError = this.idPolicyError('link', link.id, link.namespace);
+        if (bundleLinkIdError) errors.push(bundleLinkIdError);
+        this.validateLinkReferences(link, errors, {
+          inFlightAssertions: inFlightAssertionValidFrom,
+          inFlightEpisodeIds,
+        });
+      }
+
+      if (errors.length > 0) throw new ValidationError(errors, 'EpisodeBundle');
+
+      return runImmediate(this.db, () => {
+        const episode = this.episodeRepo.insert(input.episode);
+        const storedAssertions: Assertion[] = [];
+        for (const assertion of assertions) {
+          this.assertionRepo.insert(assertion);
+          const citations = this.citationRepo.insertMany(assertion.id, assertion.citations);
+          if (assertion.supersedesId !== null) {
+            this.closeSupersededAssertion(assertion.supersedesId, assertion.validFrom);
+          }
+          const inserted = this.assertionRepo.getById(assertion.id);
+          if (!inserted) {
+            throw new TragetiError(ErrorCode.INTERNAL_INVARIANT, `Assertion "${assertion.id}" not found after insert`);
+          }
+          storedAssertions.push({ ...inserted, citations });
+        }
+        const storedLinks = links.map((link) => this.linkRepo.insert(link));
+        return { episode, assertions: storedAssertions, links: storedLinks };
+      });
+    });
+  }
+
+  async writeAssertion(input: NewAssertionInput): Promise<Assertion> {
+    return this.mutate('writeAssertion', (): Assertion => {
+      const assertion = this.normalizeAssertionInput(input);
+      this.requireNamespaceInit(assertion.namespace);
+      this.requireNamespaceUnlocked(assertion.namespace, 'writeAssertion');
+
+      // ─── Structural invariants (decision §2) ─────────────────────────────────
+      // Enforced here, NOT in DefaultAssertionValidator — replacing the validators
+      // array does not bypass these. Configured validators run *after* and only if
+      // structural checks pass; this avoids duplicate error messages on the same
+      // field.
+      this.validateAssertionForWrite(assertion);
+
+      // ─── Atomic write ───────────────────────────────────────────────────────
+      return runImmediate(this.db, () => {
         this.assertionRepo.insert(assertion);
         const citations = this.citationRepo.insertMany(assertion.id, assertion.citations);
         if (assertion.supersedesId !== null) {
@@ -516,75 +581,48 @@ export class TragetiStore {
         if (!inserted) {
           throw new TragetiError(ErrorCode.INTERNAL_INVARIANT, `Assertion "${assertion.id}" not found after insert`);
         }
-        storedAssertions.push({ ...inserted, citations });
-      }
-      const storedLinks = links.map((link) => this.linkRepo.insert(link));
-      return { episode, assertions: storedAssertions, links: storedLinks };
-    })();
-  }
-
-  async writeAssertion(input: NewAssertionInput): Promise<Assertion> {
-    const assertion = this.normalizeAssertionInput(input);
-    this.requireNamespaceInit(assertion.namespace);
-    this.requireNamespaceUnlocked(assertion.namespace, 'writeAssertion');
-
-    // ─── Structural invariants (decision §2) ─────────────────────────────────
-    // Enforced here, NOT in DefaultAssertionValidator — replacing the validators
-    // array does not bypass these. Configured validators run *after* and only if
-    // structural checks pass; this avoids duplicate error messages on the same
-    // field.
-    this.validateAssertionForWrite(assertion);
-
-    // ─── Atomic write ───────────────────────────────────────────────────────
-    return this.db.transaction(() => {
-      this.assertionRepo.insert(assertion);
-      const citations = this.citationRepo.insertMany(assertion.id, assertion.citations);
-      if (assertion.supersedesId !== null) {
-        this.closeSupersededAssertion(assertion.supersedesId, assertion.validFrom);
-      }
-      const inserted = this.assertionRepo.getById(assertion.id);
-      if (!inserted) {
-        throw new TragetiError(ErrorCode.INTERNAL_INVARIANT, `Assertion "${assertion.id}" not found after insert`);
-      }
-      // getById already populates citations; pass through without re-fetching
-      return { ...inserted, citations };
-    })();
+        // getById already populates citations; pass through without re-fetching
+        return { ...inserted, citations };
+      });
+    });
   }
 
   async writeCitation(citation: NewLateCitation): Promise<AssertionCitation> {
-    this.requireInit();
-    const errors: string[] = [];
-    if (!isNonEmptyString(citation.id)) errors.push('citation.id is required');
-    if (!isNonEmptyString(citation.sourceRef)) errors.push('citation.sourceRef is required');
+    return this.mutate('writeCitation', (): AssertionCitation => {
+      this.requireInit();
+      const errors: string[] = [];
+      if (!isNonEmptyString(citation.id)) errors.push('citation.id is required');
+      if (!isNonEmptyString(citation.sourceRef)) errors.push('citation.sourceRef is required');
 
-    const parent = this.assertionRepo.getById(citation.assertionId);
-    if (!parent) {
-      errors.push(`citation.assertionId "${citation.assertionId}" does not reference an existing assertion`);
-    } else {
-      this.requireNamespaceUnlocked(parent.namespace, 'writeCitation');
-      const citationIdError = this.idPolicyError('citation', citation.id, parent.namespace);
-      if (citationIdError) errors.push(citationIdError);
-      const ep = this.db
-        .prepare<[string, string], { id: string }>('SELECT id FROM trageti_episodes WHERE id = ? AND namespace = ?')
-        .get(citation.episodeId, parent.namespace);
-      if (!ep) {
-        errors.push(
-          `citation.episodeId "${citation.episodeId}" does not reference an episode in namespace "${parent.namespace}"`,
-        );
+      const parent = this.assertionRepo.getById(citation.assertionId);
+      if (!parent) {
+        errors.push(`citation.assertionId "${citation.assertionId}" does not reference an existing assertion`);
+      } else {
+        this.requireNamespaceUnlocked(parent.namespace, 'writeCitation');
+        const citationIdError = this.idPolicyError('citation', citation.id, parent.namespace);
+        if (citationIdError) errors.push(citationIdError);
+        const ep = this.db
+          .prepare<[string, string], { id: string }>('SELECT id FROM trageti_episodes WHERE id = ? AND namespace = ?')
+          .get(citation.episodeId, parent.namespace);
+        if (!ep) {
+          errors.push(
+            `citation.episodeId "${citation.episodeId}" does not reference an episode in namespace "${parent.namespace}"`,
+          );
+        }
       }
-    }
-    if (errors.length > 0) throw new ValidationError(errors, 'Citation');
+      if (errors.length > 0) throw new ValidationError(errors, 'Citation');
 
-    if (citation.excerpt === null) {
-      if (this.options.validation?.requireCitationExcerpt) {
-        throw new ValidationError([`citation "${citation.id}" excerpt is required`], 'Citation');
+      if (citation.excerpt === null) {
+        if (this.options.validation?.requireCitationExcerpt) {
+          throw new ValidationError([`citation "${citation.id}" excerpt is required`], 'Citation');
+        }
+        this.options.logger.warn('TRGT_CITATION_EXCERPT_MISSING', {
+          assertionId: citation.assertionId,
+          citationId: citation.id,
+        });
       }
-      this.options.logger.warn('TRGT_CITATION_EXCERPT_MISSING', {
-        assertionId: citation.assertionId,
-        citationId: citation.id,
-      });
-    }
-    return this.citationRepo.insertOne(citation);
+      return this.citationRepo.insertOne(citation);
+    });
   }
 
   /**
@@ -607,7 +645,9 @@ export class TragetiStore {
           guidance: 'For the normal replace flow use writeAssertion({ supersedesId }).',
         });
       }
-      this.closeAssertionInternal(assertionId, options.validUntil);
+      this.mutate('advanced.closeAssertion', () => {
+        this.closeAssertionInternal(assertionId, options.validUntil);
+      });
     },
   };
 
@@ -639,15 +679,17 @@ export class TragetiStore {
   }
 
   async writeLink(link: NewAssertionLinkInput): Promise<AssertionLink> {
-    this.requireNamespaceInit(link.namespace);
-    this.requireNamespaceUnlocked(link.namespace, 'writeLink');
-    validateLinkInput(link);
-    const linkErrors: string[] = [];
-    const linkIdError = this.idPolicyError('link', link.id, link.namespace);
-    if (linkIdError) linkErrors.push(linkIdError);
-    this.validateLinkReferences(link, linkErrors);
-    if (linkErrors.length > 0) throw new ValidationError(linkErrors, 'Link');
-    return this.linkRepo.insert(link);
+    return this.mutate('writeLink', (): AssertionLink => {
+      this.requireNamespaceInit(link.namespace);
+      this.requireNamespaceUnlocked(link.namespace, 'writeLink');
+      validateLinkInput(link);
+      const linkErrors: string[] = [];
+      const linkIdError = this.idPolicyError('link', link.id, link.namespace);
+      if (linkIdError) linkErrors.push(linkIdError);
+      this.validateLinkReferences(link, linkErrors);
+      if (linkErrors.length > 0) throw new ValidationError(linkErrors, 'Link');
+      return this.linkRepo.insert(link);
+    });
   }
 
   // ─── Indexing ──────────────────────────────────────────────────────────────
@@ -661,9 +703,14 @@ export class TragetiStore {
           assertionId,
         });
       }
-      this.requireNamespaceUnlocked(assertion.namespace, 'indexAssertion');
-      const table = this.ensureVectorReady(assertion.namespace, 'indexing');
-      const dim = this.namespaceRepo.get(assertion.namespace)?.embeddingDimension ?? null;
+      // Fail fast before any provider call. The check is repeated inside the
+      // write transaction below, because a namespace operation can start
+      // while the provider is embedding.
+      const dim = this.mutate('indexAssertion', () => {
+        this.requireNamespaceUnlocked(assertion.namespace, 'indexAssertion');
+        this.ensureVectorReady(assertion.namespace, 'indexing');
+        return this.namespaceRepo.get(assertion.namespace)?.embeddingDimension ?? null;
+      });
 
       let vec: Float32Array | number[];
       if (embedding) {
@@ -706,7 +753,12 @@ export class TragetiStore {
         vec = computed;
       }
 
-      this.embeddingRepo.insert(table, assertionId, vec);
+      this.mutate('indexAssertion', () => {
+        this.requireNamespaceUnlocked(assertion.namespace, 'indexAssertion');
+        // Resolved again here: a reindex may have swapped the table meanwhile.
+        const table = this.ensureVectorReady(assertion.namespace, 'indexing');
+        this.embeddingRepo.insert(table, assertionId, vec);
+      });
     });
   }
 
@@ -721,7 +773,9 @@ export class TragetiStore {
       if (modeError) {
         throw new IndexingError(ErrorCode.INDEXING_INVALID_PROVIDER_ERROR_MODE, modeError);
       }
-      this.clearStaleNamespaceLocks();
+      this.mutate('indexBatch', () => {
+        this.clearStaleNamespaceLocks();
+      });
 
       // Skips are tracked with their input index so the returned skipped[]
       // preserves input order regardless of which resolution stage produced them.
@@ -783,7 +837,8 @@ export class TragetiStore {
         // resolve its effective embedding provider — once per distinct namespace.
         let table = tableByNs.get(assertion.namespace);
         if (table === undefined) {
-          table = this.ensureVectorReady(assertion.namespace, 'indexing');
+          const namespaceOfItem = assertion.namespace;
+          table = this.mutate('indexBatch', () => this.ensureVectorReady(namespaceOfItem, 'indexing'));
           tableByNs.set(assertion.namespace, table);
           dimByNs.set(assertion.namespace, this.namespaceRepo.get(assertion.namespace)?.embeddingDimension ?? null);
           providerByNs.set(assertion.namespace, this.getNamespaceProvider(assertion.namespace));
@@ -839,7 +894,33 @@ export class TragetiStore {
           });
           return;
         }
-        this.embeddingRepo.insert(p.table, p.assertion.id, vec);
+        // The lock check and the write share one transaction: a namespace
+        // operation may have started while the provider was embedding.
+        const lockedBy = this.mutate('indexBatch', () => {
+          const lock = this.namespaceLock(p.assertion.namespace);
+          if (lock) return lock.operation;
+          const table = this.ensureVectorReady(p.assertion.namespace, 'indexing');
+          this.embeddingRepo.insert(table, p.assertion.id, vec);
+          return null;
+        });
+        if (lockedBy !== null) {
+          if (mode === 'skip') {
+            skips.push({
+              index: p.index,
+              entry: {
+                assertionId: p.assertion.id,
+                reason: ErrorCode.NAMESPACE_OPERATION_LOCKED,
+                errorCode: ErrorCode.NAMESPACE_OPERATION_LOCKED,
+              },
+            });
+            return;
+          }
+          throw new IndexingError(
+            ErrorCode.NAMESPACE_OPERATION_LOCKED,
+            `Namespace "${p.assertion.namespace}" is locked by ${lockedBy}; cannot index "${p.assertion.id}"`,
+            { assertionId: p.assertion.id },
+          );
+        }
         indexed++;
       };
 
@@ -1292,80 +1373,84 @@ export class TragetiStore {
    * A held namespace operation lock blocks deletion like any other mutation.
    */
   async deleteNamespace(namespace: string, options: DeleteNamespaceOptions = {}): Promise<DeleteNamespaceResult> {
-    this.requireInit();
-    this.requireNamespaceUnlocked(namespace, 'deleteNamespace');
-    const extensionTables = this.options.schemaExtensions.tables ?? [];
-    // A table that claims per-namespace rows but names no column cannot be
-    // cleaned. init() rejects that configuration; if it appears anyway (options
-    // changed after init), refuse before deleting anything rather than leave
-    // the table's rows behind.
-    const uncleanable = extensionTables.filter(
-      (t) => t.referencesNamespace && !t.namespaceColumn && t.assertionIdColumn === undefined,
-    );
-    if (uncleanable.length > 0) {
-      throw new SchemaExtensionError(
-        uncleanable.map(
-          (t) =>
-            `Table "${t.tableName}": referencesNamespace requires namespaceColumn; deleteNamespace cannot remove its rows`,
-        ),
+    return this.mutate('deleteNamespace', (): DeleteNamespaceResult => {
+      this.requireInit();
+      this.requireNamespaceUnlocked(namespace, 'deleteNamespace');
+      const extensionTables = this.options.schemaExtensions.tables ?? [];
+      // A table that claims per-namespace rows but names no column cannot be
+      // cleaned. init() rejects that configuration; if it appears anyway (options
+      // changed after init), refuse before deleting anything rather than leave
+      // the table's rows behind.
+      const uncleanable = extensionTables.filter(
+        (t) => t.referencesNamespace && !t.namespaceColumn && t.assertionIdColumn === undefined,
       );
-    }
-    const refTables = extensionTables.filter((t) => t.referencesNamespace || t.assertionIdColumn !== undefined);
-    if (refTables.length > 0 && !options.cascade) {
-      throw new ReferencedExtensionTableError(
-        namespace,
-        refTables.map((table) => table.tableName),
-      );
-    }
+      if (uncleanable.length > 0) {
+        throw new SchemaExtensionError(
+          uncleanable.map(
+            (t) =>
+              `Table "${t.tableName}": referencesNamespace requires namespaceColumn; deleteNamespace cannot remove its rows`,
+          ),
+        );
+      }
+      const refTables = extensionTables.filter((t) => t.referencesNamespace || t.assertionIdColumn !== undefined);
+      if (refTables.length > 0 && !options.cascade) {
+        throw new ReferencedExtensionTableError(
+          namespace,
+          refTables.map((table) => table.tableName),
+        );
+      }
 
-    const deleted = { episodes: 0, assertions: 0, citations: 0, links: 0, extensionRows: 0 };
-    const assertionsOfNamespace = 'SELECT id FROM trageti_assertions WHERE namespace = ?';
-    // secure_delete makes SQLite overwrite deleted content with zeros instead
-    // of leaving it in freed pages. It is a connection setting; the host's
-    // value is restored afterwards.
-    const previousSecureDelete = this.db.pragma('secure_delete', { simple: true });
-    this.db.pragma('secure_delete = ON');
-    try {
-      this.db.transaction(() => {
-        for (const table of refTables) {
-          const name = quoteIdent(table.tableName);
-          // By assertion ID first, while the assertions still exist.
-          if (table.assertionIdColumn !== undefined) {
-            deleted.extensionRows += this.db
-              .prepare(`DELETE FROM ${name} WHERE ${quoteIdent(table.assertionIdColumn)} IN (${assertionsOfNamespace})`)
-              .run(namespace).changes;
+      const deleted = { episodes: 0, assertions: 0, citations: 0, links: 0, extensionRows: 0 };
+      const assertionsOfNamespace = 'SELECT id FROM trageti_assertions WHERE namespace = ?';
+      // secure_delete makes SQLite overwrite deleted content with zeros instead
+      // of leaving it in freed pages. It is a connection setting; the host's
+      // value is restored afterwards.
+      const previousSecureDelete = this.db.pragma('secure_delete', { simple: true });
+      this.db.pragma('secure_delete = ON');
+      try {
+        runImmediate(this.db, () => {
+          for (const table of refTables) {
+            const name = quoteIdent(table.tableName);
+            // By assertion ID first, while the assertions still exist.
+            if (table.assertionIdColumn !== undefined) {
+              deleted.extensionRows += this.db
+                .prepare(
+                  `DELETE FROM ${name} WHERE ${quoteIdent(table.assertionIdColumn)} IN (${assertionsOfNamespace})`,
+                )
+                .run(namespace).changes;
+            }
+            if (table.namespaceColumn) {
+              deleted.extensionRows += this.db
+                .prepare(`DELETE FROM ${name} WHERE ${quoteIdent(table.namespaceColumn)} = ?`)
+                .run(namespace).changes;
+            }
           }
-          if (table.namespaceColumn) {
-            deleted.extensionRows += this.db
-              .prepare(`DELETE FROM ${name} WHERE ${quoteIdent(table.namespaceColumn)} = ?`)
-              .run(namespace).changes;
+          const table = this.namespaceRepo.getEmbeddingTable(namespace);
+          if (table) this.db.exec(`DROP TABLE IF EXISTS ${quoteIdent(table)}`);
+          // Citations must go before assertions (FK from trageti_citations.assertion_id).
+          deleted.citations = this.citationRepo.deleteByAssertionNamespace(namespace);
+          for (const sql of [
+            'DELETE FROM trageti_links WHERE namespace = ?',
+            `DELETE FROM trageti_links WHERE from_id IN (${assertionsOfNamespace})`,
+            `DELETE FROM trageti_links WHERE to_id IN (${assertionsOfNamespace})`,
+            'DELETE FROM trageti_links WHERE source_episode_id IN (SELECT id FROM trageti_episodes WHERE namespace = ?)',
+          ]) {
+            deleted.links += this.db.prepare(sql).run(namespace).changes;
           }
-        }
-        const table = this.namespaceRepo.getEmbeddingTable(namespace);
-        if (table) this.db.exec(`DROP TABLE IF EXISTS ${quoteIdent(table)}`);
-        // Citations must go before assertions (FK from trageti_citations.assertion_id).
-        deleted.citations = this.citationRepo.deleteByAssertionNamespace(namespace);
-        for (const sql of [
-          'DELETE FROM trageti_links WHERE namespace = ?',
-          `DELETE FROM trageti_links WHERE from_id IN (${assertionsOfNamespace})`,
-          `DELETE FROM trageti_links WHERE to_id IN (${assertionsOfNamespace})`,
-          'DELETE FROM trageti_links WHERE source_episode_id IN (SELECT id FROM trageti_episodes WHERE namespace = ?)',
-        ]) {
-          deleted.links += this.db.prepare(sql).run(namespace).changes;
-        }
-        deleted.assertions = this.db
-          .prepare('DELETE FROM trageti_assertions WHERE namespace = ?')
-          .run(namespace).changes;
-        deleted.episodes = this.db.prepare('DELETE FROM trageti_episodes WHERE namespace = ?').run(namespace).changes;
-        this.db.prepare('DELETE FROM trageti_namespace_locks WHERE namespace = ?').run(namespace);
-        this.db.prepare('DELETE FROM trageti_namespaces WHERE namespace = ?').run(namespace);
-      })();
-    } finally {
-      this.db.pragma(`secure_delete = ${secureDeleteKeyword(previousSecureDelete)}`);
-    }
-    this.namespaceProviders.delete(namespace);
-    const anyDeleted = Object.values(deleted).some((count) => count > 0);
-    return { namespace, deleted, physicalCleanupPending: anyDeleted };
+          deleted.assertions = this.db
+            .prepare('DELETE FROM trageti_assertions WHERE namespace = ?')
+            .run(namespace).changes;
+          deleted.episodes = this.db.prepare('DELETE FROM trageti_episodes WHERE namespace = ?').run(namespace).changes;
+          this.db.prepare('DELETE FROM trageti_namespace_locks WHERE namespace = ?').run(namespace);
+          this.db.prepare('DELETE FROM trageti_namespaces WHERE namespace = ?').run(namespace);
+        });
+      } finally {
+        this.db.pragma(`secure_delete = ${secureDeleteKeyword(previousSecureDelete)}`);
+      }
+      this.namespaceProviders.delete(namespace);
+      const anyDeleted = Object.values(deleted).some((count) => count > 0);
+      return { namespace, deleted, physicalCleanupPending: anyDeleted };
+    });
   }
 
   /**
@@ -1397,7 +1482,9 @@ export class TragetiStore {
       try {
         // Merging rewrites the index without the entries of deleted rows; the
         // old index pages are freed and, with secure_delete on, zeroed.
-        this.db.prepare("INSERT INTO trageti_fulltext(trageti_fulltext) VALUES ('optimize')").run();
+        this.mutate('purgeErasedData', () => {
+          this.db.prepare("INSERT INTO trageti_fulltext(trageti_fulltext) VALUES ('optimize')").run();
+        });
         if (options.vacuum === true) {
           this.db.exec('VACUUM');
           vacuumed = true;
@@ -1421,6 +1508,8 @@ export class TragetiStore {
     return this.trackOperation('reindexNamespace', async () => {
       this.requireNamespaceInit(namespace);
       const lockOwner = this.acquireNamespaceOperationLock(namespace, 'reindexNamespace');
+      let heartbeat: ReturnType<typeof setInterval> | undefined;
+      let lockLost = false;
       try {
         const batchSize = options.batchSize ?? 64;
         const batchError = positiveIntegerOptionError(batchSize, 'batchSize');
@@ -1458,16 +1547,43 @@ export class TragetiStore {
             code: errorCodeOf(err),
           });
         }
+        // The heartbeat is time-based and runs while provider calls are
+        // awaited, so a slow embedding batch never looks like a crashed
+        // process. A busy database only delays a beat; the next one retries.
+        heartbeat = setInterval(() => {
+          try {
+            if (!this.refreshNamespaceOperationLock(namespace, lockOwner)) lockLost = true;
+          } catch {
+            // Busy or closing: retry on the next interval.
+          }
+        }, this.lockHeartbeatMs);
+        heartbeat.unref();
+        const assertLockHeld = (): void => {
+          if (lockLost || !this.refreshNamespaceOperationLock(namespace, lockOwner)) {
+            lockLost = true;
+            throw new ReindexError(
+              namespace,
+              0,
+              'the namespace operation lock was lost (cleared as stale or taken over); the reindex was stopped before any swap',
+              {
+                code: ErrorCode.REINDEX_LOCK_LOST,
+                advice:
+                  'check operationLocks.staleAfterMs against the heartbeat interval and the other processes using this database, then rerun',
+              },
+            );
+          }
+        };
         const result = await doReindex(this.db, this.namespaceRepo, this.embeddingRepo, namespace, {
           ...options,
           embeddingProvider: provider,
-          onHeartbeat: () => {
-            this.refreshNamespaceOperationLock(namespace, lockOwner);
-          },
+          assertLockHeld,
         });
         observe(this.options.metrics ?? undefined, 'trageti.reindex.tookMs', result.durationMs);
         return result;
       } finally {
+        if (heartbeat !== undefined) clearInterval(heartbeat);
+        // If the lock was lost, the row (if any) belongs to someone else: the
+        // owner-scoped delete leaves it alone.
         this.releaseNamespaceOperationLock(namespace, lockOwner);
       }
     });
@@ -1536,24 +1652,25 @@ export class TragetiStore {
   }
 
   async rebuildFts(options: RebuildFtsOptions = {}): Promise<RebuildFtsResult> {
-    this.requireInit();
-    const started = Date.now();
-    // When no tokenizer is supplied, a rebuild is a repair — it MUST preserve
-    // the tokenizer currently recorded in trageti_tokenizer, never silently
-    // reset to the store's configured fts5Tokenizer (spec §2088-2099, §2350-2355).
-    const tokenizer = options.tokenizer ?? this.readStoredTokenizer() ?? this.options.fts5Tokenizer;
-    const tokenizeArg = buildFtsTokenizeArg(tokenizer);
-    const batchSize = options.batchSize ?? 1000;
-    const batchError = positiveIntegerOptionError(batchSize, 'batchSize');
-    if (batchError) throw new ValidationError([batchError]);
+    return this.mutate('rebuildFts', (): RebuildFtsResult => {
+      this.requireInit();
+      const started = Date.now();
+      // When no tokenizer is supplied, a rebuild is a repair — it MUST preserve
+      // the tokenizer currently recorded in trageti_tokenizer, never silently
+      // reset to the store's configured fts5Tokenizer (spec §2088-2099, §2350-2355).
+      const tokenizer = options.tokenizer ?? this.readStoredTokenizer() ?? this.options.fts5Tokenizer;
+      const tokenizeArg = buildFtsTokenizeArg(tokenizer);
+      const batchSize = options.batchSize ?? 1000;
+      const batchError = positiveIntegerOptionError(batchSize, 'batchSize');
+      if (batchError) throw new ValidationError([batchError]);
 
-    // Drop and recreate trageti_fulltext inside a single write transaction, then
-    // repopulate while preserving the rowid invariant (trageti_fulltext.rowid ===
-    // trageti_assertions.rowid) so BM25 joins continue to work.
-    let reindexed = 0;
-    this.db.transaction(() => {
-      this.db.exec('DROP TABLE IF EXISTS trageti_fulltext');
-      this.db.exec(`
+      // Drop and recreate trageti_fulltext inside a single write transaction, then
+      // repopulate while preserving the rowid invariant (trageti_fulltext.rowid ===
+      // trageti_assertions.rowid) so BM25 joins continue to work.
+      let reindexed = 0;
+      runImmediate(this.db, () => {
+        this.db.exec('DROP TABLE IF EXISTS trageti_fulltext');
+        this.db.exec(`
         CREATE VIRTUAL TABLE trageti_fulltext USING fts5(
           assertion_id UNINDEXED,
           content,
@@ -1562,58 +1679,63 @@ export class TragetiStore {
           tokenize='${tokenizeArg}'
         );
       `);
-      const insert = this.db.prepare(
-        'INSERT INTO trageti_fulltext(rowid, assertion_id, content) SELECT rowid, id, content FROM trageti_assertions WHERE rowid > ? AND rowid <= ?',
-      );
-      const maxRow = this.db.prepare<[], { m: number | null }>('SELECT MAX(rowid) AS m FROM trageti_assertions').get();
-      const max = maxRow?.m ?? 0;
-      for (let start = 0; start < max; start += batchSize) {
-        if (options.signal?.aborted) throw new ValidationError(['rebuildFts aborted by signal']);
-        const end = Math.min(start + batchSize, max);
-        const info = insert.run(start, end);
-        reindexed += info.changes;
-      }
-      // Update trageti_tokenizer with the active tokenizer config.
-      this.db
-        .prepare(
-          `INSERT INTO trageti_tokenizer (id, tokenizer, tokenizer_args, updated_at)
+        const insert = this.db.prepare(
+          'INSERT INTO trageti_fulltext(rowid, assertion_id, content) SELECT rowid, id, content FROM trageti_assertions WHERE rowid > ? AND rowid <= ?',
+        );
+        const maxRow = this.db
+          .prepare<[], { m: number | null }>('SELECT MAX(rowid) AS m FROM trageti_assertions')
+          .get();
+        const max = maxRow?.m ?? 0;
+        for (let start = 0; start < max; start += batchSize) {
+          if (options.signal?.aborted) throw new ValidationError(['rebuildFts aborted by signal']);
+          const end = Math.min(start + batchSize, max);
+          const info = insert.run(start, end);
+          reindexed += info.changes;
+        }
+        // Update trageti_tokenizer with the active tokenizer config.
+        this.db
+          .prepare(
+            `INSERT INTO trageti_tokenizer (id, tokenizer, tokenizer_args, updated_at)
            VALUES (1, ?, ?, datetime('now'))
            ON CONFLICT(id) DO UPDATE SET tokenizer = excluded.tokenizer,
                                          tokenizer_args = excluded.tokenizer_args,
                                          updated_at = excluded.updated_at`,
-        )
-        .run(tokenizer.tokenizer, JSON.stringify(tokenizer.tokenizerArgs ?? []));
-    })();
+          )
+          .run(tokenizer.tokenizer, JSON.stringify(tokenizer.tokenizerArgs ?? []));
+      });
 
-    return { reindexedRows: reindexed, newTokenizer: tokenizer, durationMs: Date.now() - started };
+      return { reindexedRows: reindexed, newTokenizer: tokenizer, durationMs: Date.now() - started };
+    });
   }
 
   async upgradeNamespaceToVector(namespace: string, options: UpgradeNamespaceToVectorOptions): Promise<void> {
-    this.requireNamespaceInit(namespace);
-    this.requireNamespaceUnlocked(namespace, 'upgradeNamespaceToVector');
-    const existing = this.namespaceRepo.get(namespace);
-    if (existing && existing.embeddingDimension !== null) {
-      throw new ValidationError([
-        `Namespace "${namespace}" is already vector-configured (dimension ${String(existing.embeddingDimension)}). ` +
-          'Use reindexNamespace() to change the dimension.',
-      ]);
-    }
-    const dimension = this.resolveVectorDimension(namespace, options.embeddingDimension, options.embeddingProvider);
-    if (dimension === null) {
-      throw new ValidationError([
-        `upgradeNamespaceToVector("${namespace}") requires an embeddingDimension or an embeddingProvider`,
-      ]);
-    }
-    const table = namespaceToEmbeddingTable(namespace);
-    this.db.transaction(() => {
-      this.namespaceRepo.updateEmbeddingDimension(namespace, dimension, table);
-    })();
-    if (options.embeddingProvider) {
-      this.namespaceProviders.set(namespace, options.embeddingProvider);
-    }
-    this.options.logger.info('TRGT_NAMESPACE_VECTOR_UPGRADED', {
-      namespace,
-      embeddingDimension: dimension,
+    this.mutate('upgradeNamespaceToVector', (): void => {
+      this.requireNamespaceInit(namespace);
+      this.requireNamespaceUnlocked(namespace, 'upgradeNamespaceToVector');
+      const existing = this.namespaceRepo.get(namespace);
+      if (existing && existing.embeddingDimension !== null) {
+        throw new ValidationError([
+          `Namespace "${namespace}" is already vector-configured (dimension ${String(existing.embeddingDimension)}). ` +
+            'Use reindexNamespace() to change the dimension.',
+        ]);
+      }
+      const dimension = this.resolveVectorDimension(namespace, options.embeddingDimension, options.embeddingProvider);
+      if (dimension === null) {
+        throw new ValidationError([
+          `upgradeNamespaceToVector("${namespace}") requires an embeddingDimension or an embeddingProvider`,
+        ]);
+      }
+      const table = namespaceToEmbeddingTable(namespace);
+      runImmediate(this.db, () => {
+        this.namespaceRepo.updateEmbeddingDimension(namespace, dimension, table);
+      });
+      if (options.embeddingProvider) {
+        this.namespaceProviders.set(namespace, options.embeddingProvider);
+      }
+      this.options.logger.info('TRGT_NAMESPACE_VECTOR_UPGRADED', {
+        namespace,
+        embeddingDimension: dimension,
+      });
     });
   }
 
@@ -1968,11 +2090,41 @@ export class TragetiStore {
     if (this.closed || this.closing) throw new StoreClosedError(operation);
   }
 
+  /**
+   * Run a mutation as one write transaction.
+   *
+   * The transaction is immediate (`BEGIN IMMEDIATE`): it takes SQLite's write
+   * lock before it reads anything. Every check the mutation makes, including
+   * the namespace operation-lock check, therefore runs under the same lock
+   * as its writes, and no other connection can change the database between
+   * the check and the write. A deferred transaction cannot give that, and can
+   * also fail with `SQLITE_BUSY` on upgrade regardless of `busy_timeout`.
+   *
+   * When the host already holds a transaction on this connection the
+   * mutation joins it as a savepoint; the host's transaction then decides
+   * when the write lock is taken and when the work commits.
+   *
+   * A busy database surfaces as `StoreBusyError` (`STORE_BUSY`), never as an
+   * untyped driver error. `fn` must be synchronous: a write transaction is
+   * never held across caller code that awaits.
+   */
+  private mutate<T>(operation: string, fn: () => T): T {
+    // No closed-state check here: an operation already in flight when close()
+    // starts must be allowed to finish its write. Entry points check it.
+    try {
+      return runImmediate(this.db, fn);
+    } catch (err) {
+      throw asStoreBusy(err, operation);
+    }
+  }
+
   private async trackOperation<T>(operation: string, fn: () => Promise<T>): Promise<T> {
     this.requireNotClosed(operation);
     this.inFlightOperations++;
     try {
       return await fn();
+    } catch (err) {
+      throw asStoreBusy(err, operation);
     } finally {
       this.inFlightOperations--;
       if (this.inFlightOperations === 0) {
@@ -1997,7 +2149,7 @@ export class TragetiStore {
   }
 
   private clearStaleNamespaceLocks(now = Date.now()): void {
-    const staleBefore = new Date(now - NAMESPACE_LOCK_STALE_MS).toISOString();
+    const staleBefore = new Date(now - this.lockStaleAfterMs).toISOString();
     const result = this.db
       .prepare('DELETE FROM trageti_namespace_locks WHERE COALESCE(heartbeat_at, acquired_at) < ?')
       .run(staleBefore);
@@ -2030,17 +2182,22 @@ export class TragetiStore {
   }
 
   private acquireNamespaceOperationLock(namespace: string, operation: string): string {
-    this.clearStaleNamespaceLocks();
     const owner = randomUUID();
     try {
-      this.db
-        .prepare(
-          `INSERT INTO trageti_namespace_locks (namespace, operation, owner, acquired_at, heartbeat_at)
-           VALUES (?, ?, ?, ?, ?)`,
-        )
-        .run(namespace, operation, owner, new Date().toISOString(), new Date().toISOString());
+      // Clearing stale locks and taking the lock share one write transaction.
+      this.mutate(operation, () => {
+        this.clearStaleNamespaceLocks();
+        const now = new Date().toISOString();
+        this.db
+          .prepare(
+            `INSERT INTO trageti_namespace_locks (namespace, operation, owner, acquired_at, heartbeat_at)
+             VALUES (?, ?, ?, ?, ?)`,
+          )
+          .run(namespace, operation, owner, now, now);
+      });
       return owner;
-    } catch {
+    } catch (err) {
+      if (err instanceof StoreBusyError) throw err;
       const lock = this.namespaceLock(namespace);
       throw new ReindexError(namespace, 0, `namespace locked by ${lock?.operation ?? 'another operation'}`, {
         code: ErrorCode.REINDEX_ALREADY_RUNNING,
@@ -2050,13 +2207,23 @@ export class TragetiStore {
   }
 
   private releaseNamespaceOperationLock(namespace: string, owner: string): void {
-    this.db.prepare('DELETE FROM trageti_namespace_locks WHERE namespace = ? AND owner = ?').run(namespace, owner);
+    this.mutate('releaseNamespaceOperationLock', () => {
+      this.db.prepare('DELETE FROM trageti_namespace_locks WHERE namespace = ? AND owner = ?').run(namespace, owner);
+    });
   }
 
-  private refreshNamespaceOperationLock(namespace: string, owner: string): void {
-    this.db
-      .prepare('UPDATE trageti_namespace_locks SET heartbeat_at = ? WHERE namespace = ? AND owner = ?')
-      .run(new Date().toISOString(), namespace, owner);
+  /**
+   * Refresh this operation's lock heartbeat. Returns false when the lock row
+   * is gone or belongs to another owner: the lock was cleared as stale, or
+   * taken over, and this operation must stop.
+   */
+  private refreshNamespaceOperationLock(namespace: string, owner: string): boolean {
+    return this.mutate('refreshNamespaceOperationLock', () => {
+      const result = this.db
+        .prepare('UPDATE trageti_namespace_locks SET heartbeat_at = ? WHERE namespace = ? AND owner = ?')
+        .run(new Date().toISOString(), namespace, owner);
+      return result.changes > 0;
+    });
   }
 
   private warmExtensionCache(): void {
@@ -2344,7 +2511,7 @@ export class TragetiStore {
    */
   private applyFtsTokenizer(tokenizer: FTS5TokenizerConfig): void {
     const tokenizeArg = buildFtsTokenizeArg(tokenizer);
-    this.db.transaction(() => {
+    runImmediate(this.db, () => {
       this.db.exec('DROP TABLE IF EXISTS trageti_fulltext');
       this.db.exec(`
         CREATE VIRTUAL TABLE trageti_fulltext USING fts5(
@@ -2367,7 +2534,7 @@ export class TragetiStore {
                                          updated_at = excluded.updated_at`,
         )
         .run(tokenizer.tokenizer, JSON.stringify(tokenizer.tokenizerArgs ?? []));
-    })();
+    });
   }
 
   /**

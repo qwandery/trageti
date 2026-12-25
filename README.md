@@ -837,6 +837,36 @@ explicit:
 - `validation: { idPolicy: 'namespace-prefix' }` keeps IDs from colliding
   across namespaces (see "Choosing IDs").
 
+## Multiple processes
+
+Several processes on one host can write the same database file, provided the
+journal mode is WAL (the default `prepareDatabase()` sets it) and the file is
+on a local filesystem.
+
+- Every mutating method writes inside an immediate transaction. It takes
+  SQLite's write lock before it reads anything, so its checks and its writes
+  are atomic with respect to other processes. Readers are never blocked.
+- If another connection holds the write lock for longer than the connection's
+  `busy_timeout` (default 5000 ms, set through `prepareDatabase`), the call
+  fails with `StoreBusyError`, code `STORE_BUSY`. Nothing was written, and the
+  call is safe to retry. No untyped `SQLITE_BUSY` escapes a public method.
+- A mutation called while your own transaction is open on the same connection
+  joins that transaction as a savepoint. It commits or rolls back with yours.
+- trageti never holds a write transaction across your code: embedding
+  providers and rerankers run outside it.
+- `reindexNamespace()` takes a per-namespace operation lock that other
+  processes respect: their writes to that namespace fail with
+  `NAMESPACE_OPERATION_LOCKED` until it finishes. The lock has a time-based
+  heartbeat. If the process holding it dies, the lock is cleared once its
+  heartbeat has been silent for the stale threshold. Configure both with
+  `operationLocks: { heartbeatMs, staleAfterMs }` (defaults 30 seconds and 15
+  minutes; the threshold must be at least five heartbeats) and use the same
+  values in every process. A reindex that finds its lock gone stops with
+  `REINDEX_LOCK_LOST` before it swaps the index.
+
+Network filesystems and writers on more than one host are not supported:
+WAL needs shared memory.
+
 ## Erasing a namespace
 
 `deleteNamespace()` removes everything trageti stores for a namespace:
@@ -882,7 +912,7 @@ helper when it suits your application, outside any transaction.
 
 ## Known limitations
 
-- **Single-process writes** — no multi-writer coordination. If multiple processes write to the same database concurrently, use an external lock or connection pool with serialised writes.
+- **Multi-process writes need WAL on a local disk** — see "Multiple processes". Network filesystems and writers on different hosts are not supported.
 - **Graph traversal at scale** — the default `CTEGraphAdapter` uses recursive CTEs which can be slow on dense graphs. Implement a custom `GraphQueryAdapter` for large-scale graph workloads.
 - **`findPath` finds one path** — it returns the first shortest path found by BFS. It does not enumerate all paths.
 

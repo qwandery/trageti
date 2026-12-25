@@ -2,6 +2,7 @@ import type { Database } from 'better-sqlite3';
 import { quoteIdent } from '../../internal/sql-ident.js';
 import { buildCandidateJson } from '../candidates.js';
 import { assertVec0DimensionInvariant, toFloat32Array } from '../../internal/vector.js';
+import { runImmediate } from '../../internal/tx.js';
 
 export class EmbeddingRepository {
   private readonly db: Database;
@@ -20,9 +21,11 @@ export class EmbeddingRepository {
   ensureVec0Table(tableName: string, dimension: number): void {
     if (this.tableExists(tableName)) return;
     assertVec0DimensionInvariant(dimension);
-    this.db.exec(
-      `CREATE VIRTUAL TABLE ${quoteIdent(tableName)} USING vec0(assertion_id TEXT PRIMARY KEY, embedding FLOAT[${dimension}])`,
-    );
+    runImmediate(this.db, () => {
+      this.db.exec(
+        `CREATE VIRTUAL TABLE ${quoteIdent(tableName)} USING vec0(assertion_id TEXT PRIMARY KEY, embedding FLOAT[${dimension}])`,
+      );
+    });
   }
 
   tableExists(tableName: string): boolean {
@@ -35,7 +38,9 @@ export class EmbeddingRepository {
   /** Drop a vec0 table if it exists. Used to discard reindex staging tables
    *  and to remove the previous index after a successful staging swap. */
   dropTable(tableName: string): void {
-    this.db.exec(`DROP TABLE IF EXISTS ${quoteIdent(tableName)}`);
+    runImmediate(this.db, () => {
+      this.db.exec(`DROP TABLE IF EXISTS ${quoteIdent(tableName)}`);
+    });
   }
 
   listOrphanStagingTables(referencedTables: ReadonlySet<string>): string[] {
@@ -53,13 +58,13 @@ export class EmbeddingRepository {
 
   dropAndRecreate(tableName: string, dimension: number): void {
     assertVec0DimensionInvariant(dimension);
-    this.db.transaction(() => {
+    runImmediate(this.db, () => {
       this.db.exec(`DROP TABLE IF EXISTS ${quoteIdent(tableName)}`);
       // Existence already cleared by the DROP above; create unconditionally.
       this.db.exec(
         `CREATE VIRTUAL TABLE ${quoteIdent(tableName)} USING vec0(assertion_id TEXT PRIMARY KEY, embedding FLOAT[${dimension}])`,
       );
-    })();
+    });
   }
 
   /**
@@ -81,14 +86,13 @@ export class EmbeddingRepository {
     const table = quoteIdent(tableName);
     const remove = this.db.prepare(`DELETE FROM ${table} WHERE assertion_id = ?`);
     const add = this.db.prepare(`INSERT INTO ${table} (assertion_id, embedding) VALUES (?, ?)`);
-    const tx = this.db.transaction(() => {
+    runImmediate(this.db, () => {
       for (const item of items) {
         const vec = toFloat32Array(item.embedding);
         remove.run(item.assertionId);
         add.run(item.assertionId, vec);
       }
     });
-    tx();
   }
 
   /**

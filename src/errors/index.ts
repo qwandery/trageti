@@ -32,11 +32,13 @@ export const ErrorCode = {
   MIGRATION_COMPATIBILITY: 'MIGRATION_COMPATIBILITY',
   REFERENCED_EXTENSION_TABLE: 'REFERENCED_EXTENSION_TABLE',
   PURGE_IN_TRANSACTION: 'PURGE_IN_TRANSACTION',
+  STORE_BUSY: 'STORE_BUSY',
   MISSING_PEER_DEPENDENCY: 'MISSING_PEER_DEPENDENCY',
   EMBEDDING_PROVIDER_ERROR: 'EMBEDDING_PROVIDER_ERROR',
   REINDEX_ERROR: 'REINDEX_ERROR',
   REINDEX_PARTIAL_REJECTED: 'REINDEX_PARTIAL_REJECTED',
   REINDEX_ALREADY_RUNNING: 'REINDEX_ALREADY_RUNNING',
+  REINDEX_LOCK_LOST: 'REINDEX_LOCK_LOST',
   REINDEX_INVALID_STRATEGY: 'REINDEX_INVALID_STRATEGY',
   REINDEX_INVALID_PROVIDER_ERROR_MODE: 'REINDEX_INVALID_PROVIDER_ERROR_MODE',
 
@@ -94,6 +96,36 @@ export class TragetiError extends Error {
     this.name = 'TragetiError';
     this.code = code;
   }
+}
+
+/**
+ * The database was busy: another connection held the write lock for longer
+ * than the connection's `busy_timeout`. Nothing was written. Safe to retry.
+ */
+export class StoreBusyError extends TragetiError {
+  /** The driver's result code, for example `SQLITE_BUSY` or `SQLITE_BUSY_SNAPSHOT`. */
+  readonly sqliteCode: string;
+  readonly operation: string;
+
+  constructor(operation: string, sqliteCode: string) {
+    super(
+      ErrorCode.STORE_BUSY,
+      `The database is busy: ${operation} could not obtain the write lock within busy_timeout (${sqliteCode}). Nothing was written; retry.`,
+    );
+    this.name = 'StoreBusyError';
+    this.operation = operation;
+    this.sqliteCode = sqliteCode;
+  }
+}
+
+/** Map a driver busy error to `StoreBusyError`; return any other error unchanged. */
+export function asStoreBusy(err: unknown, operation: string): unknown {
+  if (err !== null && typeof err === 'object' && 'code' in err && typeof err.code === 'string') {
+    if (err.code === 'SQLITE_BUSY' || err.code.startsWith('SQLITE_BUSY_')) {
+      return new StoreBusyError(operation, err.code);
+    }
+  }
+  return err;
 }
 
 export class NamespaceNotInitializedError extends TragetiError {

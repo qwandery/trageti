@@ -866,6 +866,16 @@ export interface TragetiStoreOptions {
   /** Store-level default for `RetrievalQuery.rerankFailureMode`. Default `'throw'`. */
   rerankFailureMode?: RerankFailureMode;
   /**
+   * Timing of namespace operation locks (taken by `reindexNamespace`).
+   * - `heartbeatMs` (default 30 000): how often a running operation refreshes
+   *   its lock. Time-based, so a long provider call does not look like a crash.
+   * - `staleAfterMs` (default 900 000, 15 minutes): a lock whose last
+   *   heartbeat is older than this is treated as left by a crashed process
+   *   and cleared. Must be at least five times `heartbeatMs`.
+   * Every process that shares the database should use the same values.
+   */
+  operationLocks?: { heartbeatMs?: number; staleAfterMs?: number };
+  /**
    * What happens when a link's namespace, its source assertion's namespace and
    * its target assertion's namespace are not all equal.
    * - `'warn'` (default): the link is written and `TRGT_CROSS_NAMESPACE_LINK`

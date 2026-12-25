@@ -3,6 +3,7 @@ import type { SchemaExtensions, ColumnExtension, LibraryTable } from '../../doma
 import { SchemaExtensionError } from '../../errors/index.js';
 import { LIBRARY_COLUMNS } from './columns.js';
 import { quoteIdent } from '../../internal/sql-ident.js';
+import { runImmediate } from '../../internal/tx.js';
 
 interface PragmaTableInfoRow {
   name: string;
@@ -89,7 +90,7 @@ export class SchemaExtensionApplier {
   apply(db: Database, extensions: SchemaExtensions | undefined): void {
     if (!extensions) return;
 
-    db.transaction(() => {
+    runImmediate(db, () => {
       for (const col of extensions.columns ?? []) {
         this.addColumnIfAbsent(db, col);
       }
@@ -113,7 +114,7 @@ export class SchemaExtensionApplier {
           }
         }
       }
-    })();
+    });
   }
 
   /** Column names of an extension table, as SQLite reports them. */

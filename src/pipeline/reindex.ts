@@ -7,6 +7,7 @@ import { namespaceToEmbeddingTable } from '../internal/hash.js';
 import { ErrorCode, ReindexError, errorCodeOf } from '../errors/index.js';
 import { literalOptionError, positiveIntegerOptionError } from '../internal/validate.js';
 import { vectorValidationError } from '../internal/vector.js';
+import { runImmediate } from '../internal/tx.js';
 
 const DEFAULT_BATCH_SIZE = 64;
 
@@ -39,7 +40,16 @@ export async function reindexNamespace(
   namespaceRepo: NamespaceRepository,
   embeddingRepo: EmbeddingRepository,
   namespace: string,
-  options: ReindexOptions & { embeddingProvider: EmbeddingProvider; onHeartbeat?: () => void },
+  options: ReindexOptions & {
+    embeddingProvider: EmbeddingProvider;
+    /**
+     * Called after every batch and, inside the swap transaction, immediately
+     * before the swap. Throws when this operation no longer holds the
+     * namespace lock, so a lock that was cleared or taken over stops the
+     * reindex before it replaces the live index.
+     */
+    assertLockHeld?: () => void;
+  },
 ): Promise<ReindexResult> {
   const started = Date.now();
   const strategy = options.strategy ?? 'staging-swap';
@@ -91,9 +101,9 @@ export async function reindexNamespace(
       // table (the documented in-place risk is a lost/partial index, not a
       // dimension/metadata mismatch).
       embeddingRepo.dropAndRecreate(targetTable, newDimension);
-      db.transaction(() => {
+      runImmediate(db, () => {
         namespaceRepo.updateEmbeddingDimension(namespace, newDimension, targetTable);
-      })();
+      });
     } else {
       embeddingRepo.ensureVec0Table(targetTable, newDimension);
     }
@@ -154,7 +164,7 @@ export async function reindexNamespace(
         }
         embeddingRepo.insertBatch(targetTable, items);
         reindexed += items.length;
-        options.onHeartbeat?.();
+        options.assertLockHeld?.();
       } else {
         if (options.signal?.aborted) {
           for (const row of batch) {
@@ -228,7 +238,7 @@ export async function reindexNamespace(
           }
         }
       }
-      options.onHeartbeat?.();
+      options.assertLockHeld?.();
     }
   } catch (err) {
     // fail-fast failure. Staging-swap discards the staging table and preserves
@@ -236,6 +246,8 @@ export async function reindexNamespace(
     if (strategy === 'staging-swap') {
       embeddingRepo.dropTable(targetTable);
     }
+    // A lost lock is already a typed ReindexError; keep its code.
+    if (err instanceof ReindexError && err.code === ErrorCode.REINDEX_LOCK_LOST) throw err;
     throw new ReindexError(namespace, reindexed, err);
   }
 
@@ -256,10 +268,18 @@ export async function reindexNamespace(
       );
     }
     const swappedAt = new Date().toISOString();
-    db.transaction(() => {
-      namespaceRepo.updateEmbeddingDimension(namespace, newDimension, targetTable);
-      if (!includeSuperseded) embeddingRepo.deleteSuperseded(targetTable, namespace);
-    })();
+    try {
+      runImmediate(db, () => {
+        // Checked under the write lock, in the same transaction as the swap:
+        // if the lock is gone, the transaction rolls back and nothing swaps.
+        options.assertLockHeld?.();
+        namespaceRepo.updateEmbeddingDimension(namespace, newDimension, targetTable);
+        if (!includeSuperseded) embeddingRepo.deleteSuperseded(targetTable, namespace);
+      });
+    } catch (err) {
+      embeddingRepo.dropTable(targetTable);
+      throw err;
+    }
     if (oldTable && oldTable !== targetTable) {
       embeddingRepo.dropTable(oldTable);
     }
@@ -267,6 +287,10 @@ export async function reindexNamespace(
   }
 
   // in-place: no atomic swap, so no swappedAt.
-  if (!includeSuperseded) embeddingRepo.deleteSuperseded(targetTable, namespace);
+  if (!includeSuperseded) {
+    runImmediate(db, () => {
+      embeddingRepo.deleteSuperseded(targetTable, namespace);
+    });
+  }
   return { reindexed, skipped, durationMs: Date.now() - started };
 }
