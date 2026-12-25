@@ -18,6 +18,7 @@ class CapturingLogger implements Logger {
 function createAssertion(overrides: Partial<NormalizedNewAssertion> = {}): NormalizedNewAssertion {
   return {
     id: 'a-1',
+    extensions: {},
     namespace: 'ns',
     type: 'fact',
     content: 'The roaster uses field fermentation.',

@@ -616,6 +616,84 @@ Extension column values appear under the returned object's `extensions` bag for
 assertions, episodes, and links. Missing extension columns are represented as
 an empty object, so read results always have a stable `extensions` shape.
 
+### Writing and filtering on extension columns
+
+`writeAssertion()` and `writeEpisodeBundle()` accept values for declared
+assertion extension columns. They are validated against the declared columns
+and written in the same transaction as the assertion:
+
+```typescript
+await store.writeAssertion({
+  // ...the usual assertion fields
+  extensions: { category: 'symptom', priority: 5 },
+});
+```
+
+`retrieve()`, `explain()` and `assembleContext()` accept `where`, a set of
+predicates on declared assertion extension columns:
+
+```typescript
+const { results, meta } = await store.retrieve({
+  namespace: 'my-namespace',
+  queryText: 'sleep',
+  temporalAnchor: 10,
+  where: {
+    category: 'symptom', // equality; null means IS NULL
+    source: { in: ['intake', 'session'] }, // membership, at most 500 values
+    priority: { gte: 3, lt: 9 }, // numeric range: gt, gte, lt, lte
+  },
+});
+```
+
+Predicates are AND-combined. They are applied together with the temporal
+filter, before ranking, in both the vector and the keyword branch. `limit` is
+therefore filled from matching assertions, and `meta.matchedCount` counts only
+them. A column that is not a declared extension column on `trageti_assertions`
+throws `RETRIEVAL_INVALID_FILTER`. Column names come from your declaration and
+values are bound parameters, so nothing from the query is interpolated into
+SQL. Error messages never contain filter values.
+
+### Gating retrieval on a host table
+
+To retrieve only assertions that a host-owned table marks in some way (for
+example, facts a reviewer has approved), declare the table with an
+`assertionIdColumn` and filter with `existsIn`:
+
+```typescript
+const store = await TragetiStore.create({
+  database: db,
+  namespace: 'my-namespace',
+  schemaExtensions: {
+    tables: [
+      {
+        tableName: 'approvals',
+        createSQL: `CREATE TABLE IF NOT EXISTS approvals (
+          assertion_id TEXT NOT NULL, ns TEXT NOT NULL, status TEXT NOT NULL,
+          PRIMARY KEY (assertion_id, ns))`,
+        referencesNamespace: true,
+        namespaceColumn: 'ns',
+        assertionIdColumn: 'assertion_id',
+      },
+    ],
+  },
+});
+
+const { results } = await store.retrieve({
+  namespace: 'my-namespace',
+  queryText: 'sleep',
+  temporalAnchor: 10,
+  limit: 20,
+  existsIn: [{ table: 'approvals', equals: { status: 'approved' } }],
+});
+```
+
+The gate is applied before ranking: the 20 results are the best 20 approved
+assertions. Filtering in an `after` middleware cannot do this, because it
+removes results after `limit` was already applied. When the table declares a
+`namespaceColumn`, a row counts only if it is filed under the assertion's own
+namespace. The host owns the table's contents; a status change takes effect on
+the next retrieval.
+
 Constraints:
 
 - Column names must not shadow library columns or start with `trageti_`.

@@ -25,6 +25,8 @@ import { applyAfterHooks, applyMiddlewareAsync } from './middleware.js';
 import { ErrorCode, RetrievalInputError, errorCodeOf } from '../errors/index.js';
 import type { Logger, Metrics } from '../internal/logger.js';
 import { observe } from '../internal/logger.js';
+import { EMPTY_FILTER_SCHEMA, compileExtensionFilters } from './filters.js';
+import type { CompiledExtensionFilters, ExtensionFilterSchema } from './filters.js';
 import { DEFAULT_RETRIEVAL_LIMIT, OVERSAMPLE_MULTIPLIER } from '../internal/retrieval-defaults.js';
 import { toFloat32Array, vectorValidationError } from '../internal/vector.js';
 import {
@@ -46,6 +48,8 @@ interface RetrieveContext {
   globalReranker?: IRetrievalReranker;
   globalRerankTimeoutMs?: number;
   globalRerankFailureMode?: RerankFailureMode;
+  /** Host-declared columns and tables that `where` / `existsIn` may reference. */
+  extensionFilterSchema?: ExtensionFilterSchema;
   globalMiddleware: readonly RetrievalMiddleware[];
   graphAdapter: GraphQueryAdapter;
   logger: Logger;
@@ -281,6 +285,8 @@ async function callReranker(
 
 async function retrieveCore(db: Database, ctx: RetrieveContext, query: RetrievalQuery): Promise<RetrievalResult> {
   validateRetrievalQuery(query);
+  // Validated and compiled once; rejected before any query runs.
+  const extensionFilters = compileExtensionFilters(query, ctx.extensionFilterSchema ?? EMPTY_FILTER_SCHEMA);
   const limit = query.limit ?? DEFAULT_RETRIEVAL_LIMIT;
   const oversample = limit * OVERSAMPLE_MULTIPLIER;
   const mode = query.mode ?? 'snapshot';
@@ -373,9 +379,12 @@ async function retrieveCore(db: Database, ctx: RetrieveContext, query: Retrieval
   // materializing every temporal candidate id in JS first.
   const useVectorBoundedTemporalSelection = vectorCanRun;
   const useFtsBoundedTemporalSelection = !vectorCanRun && applyBm25 && hasQueryText;
-  const step1 = useFtsBoundedTemporalSelection || useVectorBoundedTemporalSelection ? [] : runStep1(db, query);
+  const step1 =
+    useFtsBoundedTemporalSelection || useVectorBoundedTemporalSelection ? [] : runStep1(db, query, extensionFilters);
   const temporalCandidateCount =
-    useFtsBoundedTemporalSelection || useVectorBoundedTemporalSelection ? countStep1(db, query) : step1.length;
+    useFtsBoundedTemporalSelection || useVectorBoundedTemporalSelection
+      ? countStep1(db, query, extensionFilters)
+      : step1.length;
   debugStep(query, ctx.logger, 'temporal-filter', {
     candidateCount: temporalCandidateCount,
     tookMs: sinceStep(),
@@ -393,7 +402,9 @@ async function retrieveCore(db: Database, ctx: RetrieveContext, query: Retrieval
   const step2Rows: Step2Row[] = [];
   if (applyVector && query.queryEmbedding) {
     const rows =
-      embeddingTable === null ? [] : runStep2Temporal(db, embeddingTable, query, query.queryEmbedding, oversample);
+      embeddingTable === null
+        ? []
+        : runStep2Temporal(db, embeddingTable, query, query.queryEmbedding, oversample, extensionFilters);
     for (const r of rows) step2Rows.push(r);
   }
   debugStep(query, ctx.logger, 'semantic', {
@@ -410,7 +421,7 @@ async function retrieveCore(db: Database, ctx: RetrieveContext, query: Retrieval
   if (applyBm25 && query.queryText) {
     const ftsText = queryTextMode === 'phrase' ? escapeFts5Phrase(query.queryText) : query.queryText;
     try {
-      const step3 = runStep3Temporal(db, query, ftsText, oversample);
+      const step3 = runStep3Temporal(db, query, ftsText, oversample, extensionFilters);
       for (const row of step3) bm25Map.set(row.assertion_id, row.bm25_score);
     } catch (err) {
       // A malformed raw FTS5 expression surfaces as a SQLite parse error. Under
@@ -753,7 +764,7 @@ async function retrieveCore(db: Database, ctx: RetrieveContext, query: Retrieval
   return withVectorWarning({ results, meta });
 }
 
-function runStep1(db: Database, query: RetrievalQuery): Step1Row[] {
+function runStep1(db: Database, query: RetrievalQuery, filters: CompiledExtensionFilters): Step1Row[] {
   // `valid_from <= anchor` always applies. The upper bound
   // `(valid_until IS NULL OR valid_until > anchor)` selects exactly the
   // version valid AT the anchor — including the middle of a supersession
@@ -761,7 +772,7 @@ function runStep1(db: Database, query: RetrievalQuery): Step1Row[] {
   // every assertion that existed by the anchor (closed ones included).
   // NOTE: there is intentionally no `(supersedes_id IS NULL OR valid_until IS
   // NULL)` clause — that would wrongly drop a temporally-valid mid-chain row.
-  const { conditions, params } = buildTemporalPredicate(query);
+  const { conditions, params } = buildTemporalPredicate(query, filters);
 
   const sql = `SELECT a.id, a.content, a.valid_from, a.confidence, a.entity_type, a.created_at
                FROM trageti_assertions a
@@ -770,8 +781,8 @@ function runStep1(db: Database, query: RetrievalQuery): Step1Row[] {
   return db.prepare<unknown[], Step1Row>(sql).all(...params);
 }
 
-function countStep1(db: Database, query: RetrievalQuery): number {
-  const { conditions, params } = buildTemporalPredicate(query);
+function countStep1(db: Database, query: RetrievalQuery, filters: CompiledExtensionFilters): number {
+  const { conditions, params } = buildTemporalPredicate(query, filters);
   const row = db
     .prepare<
       unknown[],
@@ -781,7 +792,10 @@ function countStep1(db: Database, query: RetrievalQuery): number {
   return row?.count ?? 0;
 }
 
-function buildTemporalPredicate(query: RetrievalQuery): { conditions: string[]; params: unknown[] } {
+function buildTemporalPredicate(
+  query: RetrievalQuery,
+  filters: CompiledExtensionFilters,
+): { conditions: string[]; params: unknown[] } {
   const conditions: string[] = ['a.namespace = ?', 'a.valid_from <= ?'];
   const params: unknown[] = [query.namespace, query.temporalAnchor];
 
@@ -809,6 +823,11 @@ function buildTemporalPredicate(query: RetrievalQuery): { conditions: string[]; 
     conditions.push(`a.type IN (${query.assertionTypes.map(() => '?').join(',')})`);
     params.push(...query.assertionTypes);
   }
+  // Host-declared extension predicates join the temporal filter, so every
+  // branch (plain, vector-bounded, FTS-bounded) and the matched count see the
+  // same candidate set.
+  conditions.push(...filters.conditions);
+  params.push(...filters.params);
 
   return { conditions, params };
 }
@@ -819,9 +838,10 @@ function runStep2Temporal(
   query: RetrievalQuery,
   queryEmbedding: Float32Array | number[],
   limit: number,
+  filters: CompiledExtensionFilters,
 ): Step2Row[] {
   const vec = toFloat32Array(queryEmbedding);
-  const { conditions, params } = buildTemporalPredicate(query);
+  const { conditions, params } = buildTemporalPredicate(query, filters);
   const sql = `
     SELECT ae.assertion_id,
            vec_distance_cosine(ae.embedding, ?) AS semantic_distance
@@ -836,8 +856,14 @@ function runStep2Temporal(
   return db.prepare<unknown[], Step2Row>(sql).all(vec, ...params, limit);
 }
 
-function runStep3Temporal(db: Database, query: RetrievalQuery, queryText: string, limit: number): Step3Row[] {
-  const { conditions, params } = buildTemporalPredicate(query);
+function runStep3Temporal(
+  db: Database,
+  query: RetrievalQuery,
+  queryText: string,
+  limit: number,
+  filters: CompiledExtensionFilters,
+): Step3Row[] {
+  const { conditions, params } = buildTemporalPredicate(query, filters);
   const sql = `
     SELECT a.id AS assertion_id, bm25(trageti_fulltext) AS bm25_score
     FROM trageti_fulltext

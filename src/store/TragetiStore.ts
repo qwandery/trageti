@@ -60,6 +60,8 @@ import { LinkRepository } from '../db/repositories/LinkRepository.js';
 import { EmbeddingRepository } from '../db/repositories/EmbeddingRepository.js';
 import { buildCandidateJson } from '../db/candidates.js';
 import { DefaultConnectionVerifier } from '../defaults/connection/DefaultConnectionVerifier.js';
+import { EMPTY_FILTER_SCHEMA, compileExtensionFilters } from '../pipeline/filters.js';
+import type { ExtensionFilterSchema, FilterableExtensionTable } from '../pipeline/filters.js';
 import { DefaultAssertionValidator } from '../defaults/validation/DefaultAssertionValidator.js';
 import { CTEGraphAdapter } from '../defaults/graph/CTEGraphAdapter.js';
 import { RRFScorer } from '../defaults/scoring/RRFScorer.js';
@@ -201,6 +203,8 @@ export class TragetiStore {
 
   /** Cache: table → extension column names (for extensions bag) */
   private extensionColumnCache = new Map<string, string[]>();
+  /** Declared columns and tables that retrieval filters may reference. Built at init. */
+  private extensionFilterSchema: ExtensionFilterSchema = EMPTY_FILTER_SCHEMA;
   /** Process-local per-namespace embedding providers (never persisted). */
   private readonly namespaceProviders = new Map<string, EmbeddingProvider>();
 
@@ -321,6 +325,7 @@ export class TragetiStore {
 
     // (e) warm extension column cache
     this.warmExtensionCache();
+    this.extensionFilterSchema = this.buildExtensionFilterSchema();
 
     // Create repositories with extension column awareness
     this.episodeRepo = new EpisodeRepository(this.db, this.extensionColumnCache.get('trageti_episodes') ?? []);
@@ -1012,6 +1017,7 @@ export class TragetiStore {
           ...(this.options.rerankFailureMode !== undefined && {
             globalRerankFailureMode: this.options.rerankFailureMode,
           }),
+          extensionFilterSchema: this.extensionFilterSchema,
           globalMiddleware: this.options.middleware,
           graphAdapter: this.options.graphAdapter,
           logger: this.options.logger,
@@ -1525,6 +1531,8 @@ export class TragetiStore {
     const hasQueryText = typeof query.queryText === 'string' && query.queryText.trim().length > 0;
     const hasQueryEmbedding = Boolean(query.queryEmbedding);
     const notes: string[] = [];
+    // Same validation as retrieve(): an undeclared column or table throws.
+    const extensionFilters = compileExtensionFilters(query, this.extensionFilterSchema);
     // `retrievalStrategy: 'vector'` cannot fall back, so retrieve() throws when
     // the vector branch is blocked. explain() throws the same typed error
     // rather than describing a plan that could never run.
@@ -1577,7 +1585,7 @@ export class TragetiStore {
       { step: 'validate', notes: ['validates strategy-specific retrieval inputs'] },
       {
         step: 'temporal-filter',
-        notes: ['filters trageti_assertions by namespace + temporal anchor'],
+        notes: ['filters trageti_assertions by namespace + temporal anchor', ...extensionFilters.descriptions],
       },
     ];
     if (wouldApplyVector) {
@@ -1795,7 +1803,50 @@ export class TragetiStore {
       supersedesId: input.supersedesId ?? null,
       entityId: input.entityId ?? null,
       entityType: input.entityType ?? null,
+      extensions: input.extensions ?? {},
     };
+  }
+
+  /**
+   * Extension values on an assertion write: every key must be a declared
+   * assertion extension column and every value a string, finite number,
+   * boolean or null. Messages name the column, never the value.
+   */
+  private extensionValueErrors(extensions: unknown): string[] {
+    if (typeof extensions !== 'object' || extensions === null || Array.isArray(extensions)) {
+      return ['extensions must be an object keyed by extension column name'];
+    }
+    const errors: string[] = [];
+    for (const [name, value] of Object.entries(extensions)) {
+      if (!this.extensionFilterSchema.assertionColumns.has(name)) {
+        errors.push(`extensions.${name} is not a declared extension column on trageti_assertions`);
+        continue;
+      }
+      const valid =
+        value === null ||
+        typeof value === 'string' ||
+        typeof value === 'boolean' ||
+        (typeof value === 'number' && Number.isFinite(value));
+      if (!valid) errors.push(`extensions.${name} must be a string, finite number, boolean or null`);
+    }
+    return errors;
+  }
+
+  private buildExtensionFilterSchema(): ExtensionFilterSchema {
+    const extensions = this.options.schemaExtensions;
+    const assertionColumns = new Set(
+      (extensions.columns ?? []).filter((col) => col.table === 'trageti_assertions').map((col) => col.column),
+    );
+    const tables = new Map<string, FilterableExtensionTable>();
+    for (const tbl of extensions.tables ?? []) {
+      if (tbl.assertionIdColumn === undefined) continue;
+      tables.set(tbl.tableName, {
+        assertionIdColumn: tbl.assertionIdColumn,
+        ...(tbl.namespaceColumn !== undefined && { namespaceColumn: tbl.namespaceColumn }),
+        columns: new Set(this.extensionApplier.getTableColumns(this.db, tbl.tableName)),
+      });
+    }
+    return { assertionColumns, tables };
   }
 
   private requireInit(): void {
@@ -1941,6 +1992,7 @@ export class TragetiStore {
       collectErrors: errors,
     });
     this.enforceCitationExcerptPolicy(assertion, { collectErrors: errors });
+    errors.push(...this.extensionValueErrors(assertion.extensions));
     const assertionIdError = this.idPolicyError('assertion', assertion.id, assertion.namespace);
     if (assertionIdError) errors.push(assertionIdError);
     for (const citation of assertion.citations) {

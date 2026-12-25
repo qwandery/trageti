@@ -72,6 +72,9 @@ export class SchemaExtensionApplier {
           `Table "${tbl.tableName}": namespaceColumn "${tbl.namespaceColumn}" must not start with "trageti_" (reserved for library use)`,
         );
       }
+      if (tbl.assertionIdColumn !== undefined && tbl.assertionIdColumn.trim().length === 0) {
+        violations.push(`Table "${tbl.tableName}": assertionIdColumn must not be empty`);
+      }
     }
 
     if (violations.length > 0) {
@@ -101,8 +104,21 @@ export class SchemaExtensionApplier {
             ]);
           }
         }
+        if (tbl.assertionIdColumn !== undefined) {
+          const columns = getExistingColumnNames(db, tbl.tableName);
+          if (!columns.includes(tbl.assertionIdColumn)) {
+            throw new SchemaExtensionError([
+              `assertionIdColumn "${tbl.assertionIdColumn}" does not exist on table "${tbl.tableName}" after createSQL ran.`,
+            ]);
+          }
+        }
       }
     })();
+  }
+
+  /** Column names of an extension table, as SQLite reports them. */
+  getTableColumns(db: Database, table: string): string[] {
+    return getExistingColumnNames(db, table);
   }
 
   /**

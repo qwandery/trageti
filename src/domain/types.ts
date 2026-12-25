@@ -111,15 +111,52 @@ export type NewAssertionInput = Omit<
   entityId?: string | null;
   entityType?: string | null;
   citations: NewAssertionCitation[];
+  /**
+   * Values for declared assertion extension columns (`ColumnExtension` with
+   * `table: 'trageti_assertions'`), keyed by column name. Written in the same
+   * transaction as the assertion. A key that is not a declared column, or a
+   * value that is not a string, finite number, boolean or null, fails
+   * validation. Columns left out take their declared default.
+   */
+  extensions?: Record<string, FilterScalar>;
 };
 
 /**
  * v0.3 shape passed to AssertionValidator.validate(). Every nullable field is
- * explicit `null` (never `undefined`).
+ * explicit `null` (never `undefined`). `extensions` holds the values supplied
+ * on write (an empty object when none were).
  */
 export type NormalizedNewAssertion = Omit<Assertion, 'createdAt' | 'extensions' | 'citations'> & {
   citations: NewAssertionCitation[];
+  extensions: Record<string, FilterScalar>;
 };
+
+// ─── Extension filters ────────────────────────────────────────────────────────
+
+/** A value that can be compared with an extension column. */
+export type FilterScalar = string | number | boolean | null;
+
+/**
+ * A predicate on one declared assertion extension column:
+ * - a scalar: equality (`null` means `IS NULL`);
+ * - `{ in: [...] }`: membership, at most 500 values;
+ * - `{ gt, gte, lt, lte }`: a numeric range, any combination.
+ */
+export type ColumnFilter =
+  | FilterScalar
+  | { in: FilterScalar[] }
+  | { gt?: number; gte?: number; lt?: number; lte?: number };
+
+/**
+ * Keep only assertions that have a row in a declared extension table (a
+ * `TableExtension` with an `assertionIdColumn`). `equals` adds column
+ * equalities on that row. Typical use: a host-owned approvals table, with
+ * `{ table: 'approvals', equals: { status: 'approved' } }`.
+ */
+export interface ExistsInFilter {
+  table: string;
+  equals?: Record<string, FilterScalar>;
+}
 
 /** v0.4 write-API shape for episodes. Extension-column values are not accepted
  * by the core writer; registered extension columns are read back under
@@ -253,6 +290,19 @@ export interface RetrievalQuery {
    * otherwise retrieval throws `RETRIEVAL_INVALID_RERANK_CANDIDATE_LIMIT`.
    */
   rerankCandidateLimit?: number;
+  /**
+   * Predicates on declared assertion extension columns, AND-combined. Applied
+   * with the temporal filter, before ranking, in both the vector and the
+   * keyword branch, so `limit` is filled from matching assertions and
+   * `meta.matchedCount` counts only them. An undeclared column throws
+   * `RETRIEVAL_INVALID_FILTER`. Values are bound parameters.
+   */
+  where?: Record<string, ColumnFilter>;
+  /**
+   * Predicates on declared extension tables, AND-combined with each other and
+   * with `where`. Applied before ranking, like `where`. See `ExistsInFilter`.
+   */
+  existsIn?: ExistsInFilter[];
   /**
    * Deadline for the reranker call, in milliseconds (positive integer).
    * Overrides the store-level value. At the deadline the reranker's
@@ -456,6 +506,10 @@ export interface ContextAssemblyOptions {
   scorer?: IRetrievalScorer;
   reranker?: IRetrievalReranker | null;
   rerankCandidateLimit?: number;
+  /** See `RetrievalQuery.where`. */
+  where?: Record<string, ColumnFilter>;
+  /** See `RetrievalQuery.existsIn`. */
+  existsIn?: ExistsInFilter[];
   /** See `RetrievalQuery.rerankTimeoutMs`. */
   rerankTimeoutMs?: number;
   /** See `RetrievalQuery.rerankFailureMode`. */
@@ -726,6 +780,12 @@ export interface TableExtension {
   /** v0.3: required when referencesNamespace is true. Validated at init() time
    *  against PRAGMA table_info on the created table. */
   namespaceColumn?: string;
+  /**
+   * Name of the column that holds an assertion ID. Declaring it makes the
+   * table usable in `RetrievalQuery.existsIn`. Validated at init() time
+   * against PRAGMA table_info on the created table.
+   */
+  assertionIdColumn?: string;
   description?: string;
 }
 

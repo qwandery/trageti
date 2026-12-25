@@ -3,6 +3,7 @@ import type { Assertion, AssertionCitation, NormalizedNewAssertion } from '../..
 import type { CitationRepository } from './CitationRepository.js';
 import { buildCandidateJson } from '../candidates.js';
 import { ErrorCode, TragetiError, ValidationError } from '../../errors/index.js';
+import { quoteIdent } from '../../internal/sql-ident.js';
 
 const MAX_SUPERSESSION_DEPTH = 1000;
 
@@ -44,13 +45,22 @@ export class AssertionRepository {
   }
 
   insert(assertion: Omit<NormalizedNewAssertion, 'citations'>): void {
+    // Extension values were validated by the store against the declared
+    // columns. Names are quoted and values are bound; nothing is interpolated.
+    const extensionNames = Object.keys(assertion.extensions);
+    const extensionValues = extensionNames.map((name) => {
+      const value = assertion.extensions[name] ?? null;
+      return typeof value === 'boolean' ? (value ? 1 : 0) : value;
+    });
+    const extraColumns = extensionNames.map((name) => `, ${quoteIdent(name)}`).join('');
+    const extraPlaceholders = extensionNames.map(() => ', ?').join('');
     try {
       this.db
         .prepare(
           `INSERT INTO trageti_assertions
              (id, namespace, type, content, valid_from, valid_until, confidence,
-              source_episode_id, supersedes_id, entity_id, entity_type, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              source_episode_id, supersedes_id, entity_id, entity_type, created_at${extraColumns})
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${extraPlaceholders})`,
         )
         .run(
           assertion.id,
@@ -65,10 +75,16 @@ export class AssertionRepository {
           assertion.entityId ?? null,
           assertion.entityType ?? null,
           new Date().toISOString(),
+          ...extensionValues,
         );
     } catch (err) {
-      if (isSqliteConstraint(err)) {
+      if (isSqlitePrimaryKeyConstraint(err)) {
         throw new ValidationError([`Assertion ID "${assertion.id}" already exists`], 'Assertion');
+      }
+      if (isSqliteConstraint(err)) {
+        // A CHECK or NOT NULL constraint declared on an extension column. The
+        // driver message can quote the offending value, so it is not relayed.
+        throw new ValidationError([`Assertion "${assertion.id}" violates a database constraint`], 'Assertion');
       }
       throw err;
     }
@@ -358,6 +374,10 @@ function assertSupersessionDepth(scope: string, rows: Array<AssertionRow & { _de
       `Supersession traversal exceeded maximum depth ${String(MAX_SUPERSESSION_DEPTH)} for "${scope}"`,
     );
   }
+}
+
+function isSqlitePrimaryKeyConstraint(err: unknown): boolean {
+  return isSqliteConstraint(err) && (err as { code: string }).code === 'SQLITE_CONSTRAINT_PRIMARYKEY';
 }
 
 function isSqliteConstraint(err: unknown): boolean {
