@@ -269,7 +269,10 @@ describe('writeLink and deleteNamespace integrity', () => {
       sourceEpisodeId: 'ep-b',
     });
 
-    await expect(store.deleteNamespace('del-a')).resolves.toBeUndefined();
+    await expect(store.deleteNamespace('del-a')).resolves.toMatchObject({
+      namespace: 'del-a',
+      physicalCleanupPending: true,
+    });
     await store.close();
   });
 });

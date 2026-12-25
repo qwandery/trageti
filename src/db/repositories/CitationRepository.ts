@@ -136,13 +136,14 @@ export class CitationRepository {
    * Used by deleteNamespace() to break the FK from trageti_citations.assertion_id
    * before assertions themselves are deleted.
    */
-  deleteByAssertionNamespace(namespace: string): void {
-    this.db
+  /** Returns the number of citations deleted. */
+  deleteByAssertionNamespace(namespace: string): number {
+    return this.db
       .prepare(
         `DELETE FROM trageti_citations
          WHERE assertion_id IN (SELECT id FROM trageti_assertions WHERE namespace = ?)`,
       )
-      .run(namespace);
+      .run(namespace).changes;
   }
 
   getCountByNamespace(namespace: string): number {

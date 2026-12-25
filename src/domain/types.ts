@@ -964,8 +964,65 @@ export interface IndexingStateOptions {
 }
 
 export interface DeleteNamespaceOptions {
-  /** Required when extension tables with referencesNamespace: true exist. */
+  /**
+   * Required when extension tables that hold per-namespace rows exist: tables
+   * with `referencesNamespace: true`, and tables that declare an
+   * `assertionIdColumn`. Their rows for the namespace are deleted too.
+   */
   cascade?: boolean;
+}
+
+/** What `deleteNamespace()` removed. Counts only; never content. */
+export interface DeleteNamespaceResult {
+  namespace: string;
+  deleted: {
+    episodes: number;
+    assertions: number;
+    citations: number;
+    links: number;
+    /** Rows removed from extension tables under `cascade`. */
+    extensionRows: number;
+  };
+  /**
+   * True when rows were deleted. Deleted rows are zeroed in the database
+   * pages they occupied, but copies of their content can remain in the
+   * full-text index and the write-ahead log until `purgeErasedData()` runs.
+   * Run it, outside any transaction, to complete an erasure.
+   */
+  physicalCleanupPending: boolean;
+}
+
+export interface PurgeErasedDataOptions {
+  /**
+   * Also rebuild the database file with `VACUUM`. Needed only to scrub
+   * content deleted without `secure_delete` (for example by an earlier
+   * trageti version, or by the host's own statements). `VACUUM` rewrites the
+   * whole file and needs free disk space of about the database size.
+   * Default false.
+   */
+  vacuum?: boolean;
+}
+
+/** Outcome of `purgeErasedData()`. */
+export interface PurgeErasedDataResult {
+  /** The full-text index was merged, dropping the entries of deleted rows. */
+  fullTextOptimized: boolean;
+  /** `VACUUM` ran (only when requested). */
+  vacuumed: boolean;
+  /**
+   * The write-ahead log was checkpointed and truncated to zero bytes. False
+   * when another connection held the log (a reader or writer was active), or
+   * when the database is not in WAL mode and there is no log to truncate.
+   */
+  walTruncated: boolean;
+  /** Journal mode of the connection, as SQLite reports it. */
+  journalMode: string;
+  /**
+   * True when no erased content can remain in the database file or its log:
+   * the full-text index was optimized and, in WAL mode, the log was
+   * truncated. When false, retry once other connections are idle.
+   */
+  complete: boolean;
 }
 
 // ─── Stats ────────────────────────────────────────────────────────────────────

@@ -36,6 +36,9 @@ import type {
   IndexBatchOptions,
   IndexBatchResult,
   DeleteNamespaceOptions,
+  DeleteNamespaceResult,
+  PurgeErasedDataOptions,
+  PurgeErasedDataResult,
   ReindexOptions,
   ReindexResult,
   RebuildFtsOptions,
@@ -74,6 +77,7 @@ import {
   IndexingError,
   MissingPeerDependencyError,
   ReferencedExtensionTableError,
+  SchemaExtensionError,
   RetrievalInputError,
   EmbeddingProviderError,
   ReindexError,
@@ -173,6 +177,11 @@ function buildFtsTokenizeArg(tokenizer: FTS5TokenizerConfig): string {
 
 /** Why Step 0 skips or rejects the vector branch. Surfaced in `TRGT_RETRIEVE_VECTOR_SKIPPED`. */
 type VectorSkipReason = 'NAMESPACE_VECTORLESS' | 'NO_PROVIDER' | 'NO_SQLITE_VEC' | 'VECTOR_INDEX_NOT_READY';
+
+/** `PRAGMA secure_delete` reports 0, 1 or 2 but is set by keyword; 2 is FAST. */
+function secureDeleteKeyword(value: unknown): 'OFF' | 'ON' | 'FAST' {
+  return value === 2 ? 'FAST' : value === 1 ? 'ON' : 'OFF';
+}
 
 export class TragetiStore {
   private readonly db: Database;
@@ -1268,45 +1277,144 @@ export class TragetiStore {
     return this.episodeRepo.getById(id);
   }
 
-  async deleteNamespace(namespace: string, options: DeleteNamespaceOptions = {}): Promise<void> {
+  /**
+   * Delete a namespace and everything trageti stores for it: episodes,
+   * assertions, citations, links (including links from other namespaces that
+   * point into it), full-text rows, the vector table, operation-lock rows and,
+   * under `cascade`, the namespace's rows in declared extension tables.
+   *
+   * Deleted rows are zeroed in the pages they occupied (`secure_delete` is on
+   * for the duration). Content can still remain in the full-text index and
+   * the write-ahead log: call `purgeErasedData()` afterwards, outside any
+   * transaction, to complete an erasure. Backups and copies taken earlier
+   * still contain the data; their retention is the host's responsibility.
+   *
+   * A held namespace operation lock blocks deletion like any other mutation.
+   */
+  async deleteNamespace(namespace: string, options: DeleteNamespaceOptions = {}): Promise<DeleteNamespaceResult> {
     this.requireInit();
     this.requireNamespaceUnlocked(namespace, 'deleteNamespace');
-    const refTables = (this.options.schemaExtensions.tables ?? []).filter((t) => t.referencesNamespace);
-    if (refTables.length > 0) {
-      if (!options.cascade) {
-        throw new ReferencedExtensionTableError(
-          namespace,
-          refTables.map((table) => table.tableName),
+    const extensionTables = this.options.schemaExtensions.tables ?? [];
+    // A table that claims per-namespace rows but names no column cannot be
+    // cleaned. init() rejects that configuration; if it appears anyway (options
+    // changed after init), refuse before deleting anything rather than leave
+    // the table's rows behind.
+    const uncleanable = extensionTables.filter(
+      (t) => t.referencesNamespace && !t.namespaceColumn && t.assertionIdColumn === undefined,
+    );
+    if (uncleanable.length > 0) {
+      throw new SchemaExtensionError(
+        uncleanable.map(
+          (t) =>
+            `Table "${t.tableName}": referencesNamespace requires namespaceColumn; deleteNamespace cannot remove its rows`,
+        ),
+      );
+    }
+    const refTables = extensionTables.filter((t) => t.referencesNamespace || t.assertionIdColumn !== undefined);
+    if (refTables.length > 0 && !options.cascade) {
+      throw new ReferencedExtensionTableError(
+        namespace,
+        refTables.map((table) => table.tableName),
+      );
+    }
+
+    const deleted = { episodes: 0, assertions: 0, citations: 0, links: 0, extensionRows: 0 };
+    const assertionsOfNamespace = 'SELECT id FROM trageti_assertions WHERE namespace = ?';
+    // secure_delete makes SQLite overwrite deleted content with zeros instead
+    // of leaving it in freed pages. It is a connection setting; the host's
+    // value is restored afterwards.
+    const previousSecureDelete = this.db.pragma('secure_delete', { simple: true });
+    this.db.pragma('secure_delete = ON');
+    try {
+      this.db.transaction(() => {
+        for (const table of refTables) {
+          const name = quoteIdent(table.tableName);
+          // By assertion ID first, while the assertions still exist.
+          if (table.assertionIdColumn !== undefined) {
+            deleted.extensionRows += this.db
+              .prepare(`DELETE FROM ${name} WHERE ${quoteIdent(table.assertionIdColumn)} IN (${assertionsOfNamespace})`)
+              .run(namespace).changes;
+          }
+          if (table.namespaceColumn) {
+            deleted.extensionRows += this.db
+              .prepare(`DELETE FROM ${name} WHERE ${quoteIdent(table.namespaceColumn)} = ?`)
+              .run(namespace).changes;
+          }
+        }
+        const table = this.namespaceRepo.getEmbeddingTable(namespace);
+        if (table) this.db.exec(`DROP TABLE IF EXISTS ${quoteIdent(table)}`);
+        // Citations must go before assertions (FK from trageti_citations.assertion_id).
+        deleted.citations = this.citationRepo.deleteByAssertionNamespace(namespace);
+        for (const sql of [
+          'DELETE FROM trageti_links WHERE namespace = ?',
+          `DELETE FROM trageti_links WHERE from_id IN (${assertionsOfNamespace})`,
+          `DELETE FROM trageti_links WHERE to_id IN (${assertionsOfNamespace})`,
+          'DELETE FROM trageti_links WHERE source_episode_id IN (SELECT id FROM trageti_episodes WHERE namespace = ?)',
+        ]) {
+          deleted.links += this.db.prepare(sql).run(namespace).changes;
+        }
+        deleted.assertions = this.db
+          .prepare('DELETE FROM trageti_assertions WHERE namespace = ?')
+          .run(namespace).changes;
+        deleted.episodes = this.db.prepare('DELETE FROM trageti_episodes WHERE namespace = ?').run(namespace).changes;
+        this.db.prepare('DELETE FROM trageti_namespace_locks WHERE namespace = ?').run(namespace);
+        this.db.prepare('DELETE FROM trageti_namespaces WHERE namespace = ?').run(namespace);
+      })();
+    } finally {
+      this.db.pragma(`secure_delete = ${secureDeleteKeyword(previousSecureDelete)}`);
+    }
+    this.namespaceProviders.delete(namespace);
+    const anyDeleted = Object.values(deleted).some((count) => count > 0);
+    return { namespace, deleted, physicalCleanupPending: anyDeleted };
+  }
+
+  /**
+   * Remove the physical remnants of deleted content from the database file
+   * and its write-ahead log. Call it after `deleteNamespace()` (or after any
+   * deletion that must not be recoverable), outside any transaction.
+   *
+   * It merges the full-text index, which drops the index entries of deleted
+   * rows, and then checkpoints and truncates the write-ahead log. Both act on
+   * the whole database, which the host may share with its own tables: that is
+   * why this is a separate call the host schedules, not part of
+   * `deleteNamespace()`.
+   *
+   * `complete` is false when the log could not be truncated because another
+   * connection was using it. Retry when other connections are idle.
+   */
+  async purgeErasedData(options: PurgeErasedDataOptions = {}): Promise<PurgeErasedDataResult> {
+    return this.trackOperation('purgeErasedData', () => {
+      this.requireInit();
+      if (this.db.inTransaction) {
+        throw new TragetiError(
+          ErrorCode.PURGE_IN_TRANSACTION,
+          'purgeErasedData cannot run inside a transaction: it checkpoints the write-ahead log. Call it after the transaction commits.',
         );
       }
-    }
-    this.db.transaction(() => {
-      for (const table of refTables) {
-        if (!table.namespaceColumn) continue;
-        this.db
-          .prepare(`DELETE FROM ${quoteIdent(table.tableName)} WHERE ${quoteIdent(table.namespaceColumn)} = ?`)
-          .run(namespace);
+      const previousSecureDelete = this.db.pragma('secure_delete', { simple: true });
+      this.db.pragma('secure_delete = ON');
+      let vacuumed = false;
+      try {
+        // Merging rewrites the index without the entries of deleted rows; the
+        // old index pages are freed and, with secure_delete on, zeroed.
+        this.db.prepare("INSERT INTO trageti_fulltext(trageti_fulltext) VALUES ('optimize')").run();
+        if (options.vacuum === true) {
+          this.db.exec('VACUUM');
+          vacuumed = true;
+        }
+      } finally {
+        this.db.pragma(`secure_delete = ${secureDeleteKeyword(previousSecureDelete)}`);
       }
-      const table = this.namespaceRepo.getEmbeddingTable(namespace);
-      if (table) this.db.exec(`DROP TABLE IF EXISTS ${quoteIdent(table)}`);
-      // Citations must go before assertions (FK from trageti_citations.assertion_id).
-      this.citationRepo.deleteByAssertionNamespace(namespace);
-      this.db.prepare('DELETE FROM trageti_links WHERE namespace = ?').run(namespace);
-      this.db
-        .prepare('DELETE FROM trageti_links WHERE from_id IN (SELECT id FROM trageti_assertions WHERE namespace = ?)')
-        .run(namespace);
-      this.db
-        .prepare('DELETE FROM trageti_links WHERE to_id IN (SELECT id FROM trageti_assertions WHERE namespace = ?)')
-        .run(namespace);
-      this.db
-        .prepare(
-          'DELETE FROM trageti_links WHERE source_episode_id IN (SELECT id FROM trageti_episodes WHERE namespace = ?)',
-        )
-        .run(namespace);
-      this.db.prepare('DELETE FROM trageti_assertions WHERE namespace = ?').run(namespace);
-      this.db.prepare('DELETE FROM trageti_episodes WHERE namespace = ?').run(namespace);
-      this.db.prepare('DELETE FROM trageti_namespaces WHERE namespace = ?').run(namespace);
-    })();
+      const journalMode = String(this.db.pragma('journal_mode', { simple: true })).toLowerCase();
+      let walTruncated = false;
+      if (journalMode === 'wal') {
+        const rows = this.db.pragma('wal_checkpoint(TRUNCATE)') as Array<{ busy: number }>;
+        walTruncated = rows[0]?.busy === 0;
+      }
+      // Without a write-ahead log there is nothing outside the main file to scrub.
+      const complete = journalMode === 'wal' ? walTruncated : true;
+      return Promise.resolve({ fullTextOptimized: true, vacuumed, walTruncated, journalMode, complete });
+    });
   }
 
   async reindexNamespace(namespace: string, options: ReindexOptions = {}): Promise<ReindexResult> {

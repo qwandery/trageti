@@ -837,6 +837,49 @@ explicit:
 - `validation: { idPolicy: 'namespace-prefix' }` keeps IDs from colliding
   across namespaces (see "Choosing IDs").
 
+## Erasing a namespace
+
+`deleteNamespace()` removes everything trageti stores for a namespace:
+episodes, assertions, citations, links (including links from other namespaces
+that point into it), full-text rows, the vector table and operation-lock rows.
+With `cascade: true` it also removes the namespace's rows from declared
+extension tables: those with `referencesNamespace: true`, and those that
+declare an `assertionIdColumn`. It returns counts of what it deleted.
+
+```typescript
+const result = await store.deleteNamespace('subject-42', { cascade: true });
+// { namespace, deleted: { episodes, assertions, citations, links, extensionRows },
+//   physicalCleanupPending: true }
+
+const purge = await store.purgeErasedData(); // outside any transaction
+if (!purge.complete) {
+  // another connection was using the write-ahead log; retry when it is idle
+}
+```
+
+Deleting rows is not the same as removing their bytes. `deleteNamespace()`
+zeroes the database pages of the rows it deletes, but copies of the content
+remain in the full-text index and in the write-ahead log. `purgeErasedData()`
+removes those: it merges the full-text index and then checkpoints and
+truncates the log. Both steps act on the whole database file, which you may
+share with your own tables, so trageti does not run them for you; call the
+helper when it suits your application, outside any transaction.
+
+- `purgeErasedData()` returns `complete: false` if the log could not be
+  truncated because another connection was reading or writing. Retry later.
+  The checkpoint waits up to the connection's `busy_timeout`.
+- `purgeErasedData({ vacuum: true })` also rebuilds the database file. Use it
+  to scrub content that was deleted without secure deletion, for example by
+  your own SQL. It rewrites the whole file and needs free disk space of about
+  the database size.
+- A held namespace operation lock (for example a running reindex) blocks
+  `deleteNamespace()` like any other change.
+- Backups and copies of the database taken before the erasure still contain
+  the erased data. Their retention is your responsibility.
+- The guarantee covers the database file and its log. It does not cover
+  storage-level remnants such as filesystem journals, snapshots or SSD wear
+  levelling.
+
 ## Known limitations
 
 - **Single-process writes** — no multi-writer coordination. If multiple processes write to the same database concurrently, use an external lock or connection pool with serialised writes.
