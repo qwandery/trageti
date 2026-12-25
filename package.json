@@ -65,7 +65,7 @@
   },
   "peerDependenciesMeta": {
     "better-sqlite3": {
-      "optional": false
+      "optional": true
     },
     "sqlite-vec": {
       "optional": true
@@ -78,6 +78,7 @@
     "@types/node": "^20.14.0",
     "@vitest/coverage-v8": "^2.0.0",
     "better-sqlite3": "^11.2.0",
+    "better-sqlite3-multiple-ciphers": "^13.2.0",
     "dotenv": "^17.4.2",
     "eslint": "^9.9.0",
     "eslint-config-prettier": "^9.1.0",

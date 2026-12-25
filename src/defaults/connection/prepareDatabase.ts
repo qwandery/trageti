@@ -1,8 +1,8 @@
-import Database from 'better-sqlite3';
 import type { Database as DatabaseType } from 'better-sqlite3';
 import { createRequire } from 'node:module';
 import type { PrepareDatabaseOptions, BetterSqlite3Options } from '../../domain/types.js';
 import { MissingPeerDependencyError, ValidationError } from '../../errors/index.js';
+import { loadBetterSqlite3 } from './loadDriver.js';
 
 // Re-exported from its canonical home in domain/types.ts for back-compat.
 export type { BetterSqlite3Options };
@@ -42,7 +42,7 @@ function validatePragma(key: string, value: string | number): void {
 
 export function prepareDatabase(source: string | DatabaseType, options: PrepareDatabaseOptions = {}): DatabaseType {
   const ownsHandle = typeof source === 'string';
-  const db = ownsHandle ? new Database(source, options.betterSqlite3) : source;
+  const db = ownsHandle ? new (loadBetterSqlite3())(source, options.betterSqlite3) : source;
 
   try {
     db.pragma(`journal_mode = ${options.journalMode ?? 'WAL'}`);
